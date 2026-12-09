@@ -1,0 +1,118 @@
+"""命令行入口：inspect / check / diff。"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import click
+
+from . import __version__
+from .diff import diff_specs, render_diff_text
+from .report import render_check, render_inspect
+from .rules import RuleStatus, run_all_rules
+from .spec import BoardSpec, SpecError, load_spec
+
+SPEC_ARG = click.Path(exists=True, dir_okay=False, path_type=Path)
+OUT_OPTION = click.option(
+    "--out",
+    type=click.Path(dir_okay=False, path_type=Path),
+    help="写入文件而不是只打印到终端",
+)
+
+
+def _load(path: Path) -> BoardSpec:
+    try:
+        return load_spec(path)
+    except SpecError as exc:
+        raise click.ClickException(str(exc)) from exc
+
+
+def _emit(text: str, out: Path | None) -> None:
+    if out is None:
+        click.echo(text)
+        return
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(text + "\n", encoding="utf-8")
+    click.echo(f"已写入: {out}")
+
+
+@click.group(context_settings={"help_option_names": ["-h", "--help"]})
+@click.version_option(__version__, prog_name="audio-board-copilot")
+def main() -> None:
+    """AudioBoard Copilot：音频测量/声卡板 spec 检查工具。"""
+
+
+@main.command(name="inspect")
+@click.argument("spec_path", type=SPEC_ARG)
+@click.option("--json", "as_json", is_flag=True, help="以 JSON 输出")
+@OUT_OPTION
+def inspect_cmd(spec_path: Path, as_json: bool, out: Path | None) -> None:
+    """解析 spec，输出板级摘要（器件、电源、接口）。"""
+    spec = _load(spec_path)
+    if as_json:
+        text = json.dumps(
+            spec.model_dump(mode="json", exclude_none=True),
+            ensure_ascii=False,
+            indent=2,
+        )
+    else:
+        text = render_inspect(spec, spec_path)
+    _emit(text, out)
+
+
+@main.command(name="check")
+@click.argument("spec_path", type=SPEC_ARG)
+@click.option("--json", "as_json", is_flag=True, help="以 JSON 输出")
+@OUT_OPTION
+def check_cmd(spec_path: Path, as_json: bool, out: Path | None) -> None:
+    """运行 spec 级规则；存在 FAIL 时退出码为 1。"""
+    spec = _load(spec_path)
+    results = run_all_rules(spec)
+
+    if as_json:
+        counts = {status.value: 0 for status in RuleStatus}
+        for result in results:
+            counts[result.status.value] += 1
+        payload = {
+            "board": spec.board.name,
+            "stage": spec.board.stage.value,
+            "spec": str(spec_path),
+            "summary": counts,
+            "results": [
+                {
+                    "rule_id": result.rule_id,
+                    "title": result.title,
+                    "status": result.status.value,
+                    "message": result.message,
+                    "evidence": list(result.evidence),
+                }
+                for result in results
+            ],
+        }
+        text = json.dumps(payload, ensure_ascii=False, indent=2)
+    else:
+        text = render_check(spec, results, spec_path)
+
+    _emit(text, out)
+
+    if any(result.status is RuleStatus.FAIL for result in results):
+        raise click.exceptions.Exit(1)
+
+
+@main.command(name="diff")
+@click.argument("old_spec", type=SPEC_ARG)
+@click.argument("new_spec", type=SPEC_ARG)
+@click.option("--json", "as_json", is_flag=True, help="以 JSON 输出")
+@OUT_OPTION
+def diff_cmd(old_spec: Path, new_spec: Path, as_json: bool, out: Path | None) -> None:
+    """比较两份 spec：器件、电源轨、接口的增删改。"""
+    old = _load(old_spec)
+    new = _load(new_spec)
+    diff = diff_specs(old, new)
+
+    if as_json:
+        text = json.dumps(diff, ensure_ascii=False, indent=2)
+    else:
+        text = render_diff_text(diff)
+    _emit(text, out)

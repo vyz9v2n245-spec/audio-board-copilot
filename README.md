@@ -1,0 +1,228 @@
+# AudioBoard Copilot
+
+音频测量 / 声卡板设计助手。输入一份板级需求 `spec`（YAML），输出板级摘要、规则检查报告和改版差异。
+
+嘉立创 EDA「AI 驱动硬件开发工具生态热身赛」工具生态赛道参赛项目。
+
+> 赛事话题：#嘉立创EDA AI生态热身赛
+
+## 当前状态（v0.1，2026-12-09）
+
+阶段 0：仓库骨架已可运行。
+
+已完成：
+
+- spec v0.1 模型与校验（pydantic，字段严格校验）
+- 8 条 spec 级规则，输出 PASS / FAIL / UNKNOWN 与可追溯依据
+- `inspect` / `check` / `diff` 三个命令
+- 3 个场景案例 + 1 个故意失败案例
+- 14 个自动化测试
+
+未开始：
+
+- `.eprj3` 工程解析
+- 嘉立创 EDA 专业版 CLI 接入（客户端要求 4.1.70 及以上）
+- DRC 集成、EDA 插件、LLM 层
+
+本工具不做全自动布局布线，也不做“一句话生成整块可投产 PCB”。它解决的是：换主控、换麦、换 codec 后，电源树、电平、偏置、去耦、BOM 等约束需要重新核对、人工容易漏的问题。
+
+## 快速开始
+
+要求 Python 3.11+。
+
+```powershell
+python -m pip install -e .
+abcopilot --help
+```
+
+不安装也可以直接运行：
+
+```powershell
+$env:PYTHONPATH = "src"
+python -m audioboard_copilot --help
+```
+
+运行测试：
+
+```powershell
+$env:PYTHONPATH = "src"
+python -m pytest -q
+```
+
+## 三个命令
+
+| 命令 | 作用 | 失败行为 |
+|---|---|---|
+| `inspect` | 解析 spec，输出板级摘要（器件、电源、接口） | spec 非法时报错退出 |
+| `check` | 跑 8 条规则，输出 PASS/FAIL/UNKNOWN 报告 | 存在 FAIL 时退出码为 1 |
+| `diff` | 比较两份 spec 的器件、电源轨、接口差异 | 始终退出码 0 |
+
+所有命令都支持 `--json` 和 `--out <文件>`。
+
+## 测试案例
+
+### 案例 1：验证阶段音频板
+
+输入：[fixtures/specs/case1_validation.yaml](fixtures/specs/case1_validation.yaml)
+
+```powershell
+abcopilot inspect fixtures/specs/case1_validation.yaml
+abcopilot check fixtures/specs/case1_validation.yaml
+```
+
+预期：
+
+- `inspect` 输出 4 个器件、2 个电源轨、4 条连接
+- `check` 输出 8 条 PASS，结论“通过：全部规则 PASS”，退出码 0
+
+### 案例 2：测量阶段音频板
+
+输入：[fixtures/specs/case2_measurement.yaml](fixtures/specs/case2_measurement.yaml)
+
+```powershell
+abcopilot check fixtures/specs/case2_measurement.yaml --out out/case2_report.md
+```
+
+预期：
+
+- 8 条规则全部 PASS
+- 报告写入 `out/case2_report.md`，包含 spec SHA-256、规则结果、器件清单、电源与接口表
+
+### 案例 3：换料改版差异
+
+输入：
+
+- 旧版：[case2_measurement.yaml](fixtures/specs/case2_measurement.yaml)（版本 A）
+- 新版：[case3_measurement_swap.yaml](fixtures/specs/case3_measurement_swap.yaml)（版本 B）
+
+```powershell
+abcopilot diff fixtures/specs/case2_measurement.yaml fixtures/specs/case3_measurement_swap.yaml
+```
+
+预期输出：
+
+- 器件：新增 `U5`、`J1`；`U1`、`MK1`、`U2`、`U3`、`U4` 变更
+- 电源轨：新增 `5V_A`
+- 连接：新增 `LINE_OUT`、`HP_OUT`
+
+### 故意失败案例
+
+输入：[fixtures/specs/case1_invalid_level.yaml](fixtures/specs/case1_invalid_level.yaml)
+
+```powershell
+abcopilot check fixtures/specs/case1_invalid_level.yaml
+```
+
+预期：`R03`（去耦缺失）与 `R04`（IO 电平不匹配）为 FAIL，退出码 1。
+
+## 规则表（v0.1）
+
+| 规则 | 内容 | 判据 |
+|---|---|---|
+| R01 | 电源轨存在性 | 器件引用的电源网络必须在 `power.inputs` 或 `power.rails` 中定义 |
+| R02 | 供电电压范围 | 电源轨电压必须落在器件的 `supply_range_v` 内 |
+| R03 | 电源去耦 | 有源器件必须声明 100 nF 级去耦电容 |
+| R04 | 接口电平一致性 | 连接上各端点 `io_voltage_v` 与网络电平一致（容差 0.05 V） |
+| R05 | 电源电流预算 | 已知负载之和不超过电源轨上限的 80% |
+| R06 | 音频链路完整性 | 按阶段检查麦克风、前置、ADC/codec、DAC/功放的组合 |
+| R07 | BOM 与引用完整性 | part/package 齐全、连接端点存在、网络名不重复 |
+| R08 | 麦克风偏置与配置 | 模拟麦偏置在要求范围内；数字麦声明 L/R 选通 |
+
+规则只依赖 spec 声明，不依赖 `.eprj3` 工程，因此可以在画板之前先做一轮约束检查。
+
+## spec 写法
+
+最小示例：
+
+```yaml
+schema_version: "0.1"
+board:
+  name: my-audio-board
+  revision: A
+  stage: validation        # validation / measurement / final
+
+power:
+  inputs:
+    - { name: USB_5V, voltage_v: 5.0, max_current_a: 0.5 }
+  rails:
+    - { name: 3V3, voltage_v: 3.3, max_current_a: 0.3, source: U1 }
+
+components:
+  - ref: U1
+    role: mcu              # mcu/dac/adc/codec/amp/mic/preamp/ldo/clock/connector/other
+    part: 通用主控模块
+    package: Module
+    supply_rails: [USB_5V]
+    supply_range_v: [4.5, 5.5]
+    io_voltage_v: 3.3
+    current_a: 0.08
+    decoupling: [100nF, 10uF]
+
+connections:
+  - net: I2S_MIC
+    type: i2s
+    voltage_v: 3.3
+    endpoints:
+      - { ref: U1, pin: I2S_IN }
+```
+
+完整字段定义见 [model.py](src/audioboard_copilot/spec/model.py)，可运行样例见 [fixtures/specs](fixtures/specs)。
+
+`params` 是器件角色相关的自由字段，例如：
+
+- 模拟麦：`mic_type: analog_measurement`、`bias_v`、`bias_range_v`
+- 数字麦：`mic_type: digital_mems`、`lr_pin`
+- 前置：`gain_db`
+- codec：`adc_bits`、`dac_bits`
+
+## 目录结构
+
+```text
+audio-board-copilot/
+├─ README.md
+├─ acceptance.md
+├─ LICENSE
+├─ pyproject.toml
+├─ src/audioboard_copilot/
+│  ├─ cli.py              # inspect / check / diff
+│  ├─ diff.py             # spec 差异
+│  ├─ spec/               # spec 模型与加载
+│  ├─ rules/              # 8 条规则
+│  └─ report/             # Markdown 报告
+├─ fixtures/specs/        # 3 个场景案例 + 1 个失败案例
+└─ tests/                 # 14 个测试
+```
+
+## 可复现设计
+
+- 不依赖网络、不依赖在线器件库、不依赖 LLM；规则结果确定
+- 固定 fixture；报告写入 spec SHA-256，便于核对输入版本
+- 固定命令与预期结果；`check` 的退出码可直接用于 CI
+- 后续接入嘉立创 EDA 时固定客户端版本（4.1.70+），并记录 DRC 配置
+
+## 路线图
+
+| 阶段 | 内容 | 状态 |
+|---|---|---|
+| 0. 骨架 | spec v0.1、8 条 spec 级规则、3 个案例、CLI | 已完成 |
+| 1. EDA 接入 | `.eprj3` 解析（元件/网络/BOM）、CLI 封装、DRC | 未开始 |
+| 2. 规则扩展 | 模拟/数字分区、地、时钟、过孔、DFM 等 12 条目标规则 | 未开始 |
+| 3. 交付 | 完整 README/验收表、演示视频、提交材料 | 未开始 |
+
+`.eprj3` 是嘉立创 EDA 专业版的文件夹工程格式（JSON + 纯文本）。CLI 内置于客户端，通过 `lceda-pro` 命令打开工程、执行 JavaScript、调用扩展 API、导出网表/BOM、跑 DRC。
+
+参考：
+
+- 赛事：https://oshwhub.com/activities/ai-hardware-tool-ecosystem
+- CLI 文档：https://prodocs.lceda.cn/cn/api/guide/cli.html
+- easyeda-cli-skill：https://github.com/easyeda/easyeda-cli-skill
+
+## 与嵌赛项目的关系
+
+- 本仓库是嘉立创参赛作品，工具为新立项，不包含嵌赛板工程文件。
+- 团队自己的音频测量板是第一个内部验证对象；公开仓库只使用简化 fixture。
+- 换主控、换麦、换 codec 的改版场景来自真实设计需求，但案例数据为自造，可公开复现。
+
+## 许可证
+
+MIT，见 [LICENSE](LICENSE)。

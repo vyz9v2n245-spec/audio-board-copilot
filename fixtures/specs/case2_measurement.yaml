@@ -1,0 +1,102 @@
+schema_version: "0.1"
+board:
+  name: measurement-audio-board
+  revision: A
+  stage: measurement
+  description: 测量阶段：主控 + 模拟测量麦 + 前置 + codec + 简易耦合腔接口
+
+power:
+  inputs:
+    - name: USB_5V
+      voltage_v: 5.0
+      max_current_a: 0.5
+      notes: USB 供电
+  rails:
+    - name: 3V3
+      voltage_v: 3.3
+      max_current_a: 0.3
+      source: U4
+      notes: LDO 输出，模拟与数字共用，后续再分区
+
+components:
+  - ref: U4
+    role: ldo
+    part: 通用 3V3 LDO
+    package: SOT-23-5
+    supply_rails: [USB_5V]
+    supply_range_v: [4.5, 5.5]
+    current_a: 0.01
+    decoupling: [100nF, 10uF]
+
+  - ref: U1
+    role: mcu
+    part: 通用主控开发板
+    package: Module
+    supply_rails: [3V3]
+    supply_range_v: [3.0, 3.6]
+    io_voltage_v: 3.3
+    current_a: 0.06
+    decoupling: [100nF, 10uF]
+
+  - ref: MK1
+    role: mic
+    part: 模拟测量麦克风
+    package: Module
+    supply_rails: [3V3]
+    supply_range_v: [2.5, 3.6]
+    current_a: 0.002
+    decoupling: [100nF, 1uF]
+    params:
+      mic_type: analog_measurement
+      bias_v: 2.0
+      bias_range_v: [1.8, 3.0]
+      interface: analog
+
+  - ref: U2
+    role: preamp
+    part: 麦克风前置放大器
+    package: Module
+    supply_rails: [3V3]
+    supply_range_v: [3.0, 3.6]
+    current_a: 0.005
+    decoupling: [100nF, 1uF]
+    params:
+      gain_db: 40
+
+  - ref: U3
+    role: codec
+    part: 音频 codec
+    package: QFN-32
+    supply_rails: [3V3]
+    supply_range_v: [3.0, 3.6]
+    io_voltage_v: 3.3
+    current_a: 0.015
+    decoupling: [100nF, 10uF]
+    params:
+      adc_bits: 24
+      dac_bits: 24
+
+connections:
+  - net: MIC_OUT
+    type: analog
+    endpoints:
+      - { ref: MK1, pin: OUT }
+      - { ref: U2, pin: IN }
+
+  - net: PREAMP_OUT
+    type: analog
+    endpoints:
+      - { ref: U2, pin: OUT }
+      - { ref: U3, pin: ADC_IN }
+
+  - net: I2S_CODEC
+    type: i2s
+    voltage_v: 3.3
+    endpoints:
+      - { ref: U3, pin: BCLK }
+      - { ref: U1, pin: I2S_IN }
+
+  - net: USB_5V
+    type: power
+    endpoints:
+      - { ref: U4, pin: VIN }

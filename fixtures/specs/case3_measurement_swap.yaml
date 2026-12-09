@@ -1,0 +1,131 @@
+schema_version: "0.1"
+board:
+  name: measurement-audio-board
+  revision: B
+  stage: measurement
+  description: 测量阶段改版：换主控、换麦、换前置与 codec，并增加耳放输出
+
+power:
+  inputs:
+    - name: USB_5V
+      voltage_v: 5.0
+      max_current_a: 0.5
+  rails:
+    - name: 3V3
+      voltage_v: 3.3
+      max_current_a: 0.3
+      source: U4
+    - name: 5V_A
+      voltage_v: 5.0
+      max_current_a: 0.2
+      source: USB_5V
+      notes: 耳放供电
+
+components:
+  - ref: U4
+    role: ldo
+    part: DC-DC 3V3 模块
+    package: Module
+    supply_rails: [USB_5V]
+    supply_range_v: [4.5, 5.5]
+    current_a: 0.01
+    decoupling: [100nF, 10uF]
+
+  - ref: U1
+    role: mcu
+    part: 主控模块 B
+    package: Module
+    supply_rails: [3V3]
+    supply_range_v: [3.0, 3.6]
+    io_voltage_v: 3.3
+    current_a: 0.07
+    decoupling: [100nF, 10uF]
+
+  - ref: MK1
+    role: mic
+    part: 模拟测量麦克风 B
+    package: Module
+    supply_rails: [3V3]
+    supply_range_v: [2.5, 3.6]
+    current_a: 0.002
+    decoupling: [100nF, 1uF]
+    params:
+      mic_type: analog_measurement
+      bias_v: 1.9
+      bias_range_v: [1.8, 3.0]
+      interface: analog
+
+  - ref: U2
+    role: preamp
+    part: 前置放大器 B
+    package: Module
+    supply_rails: [3V3]
+    supply_range_v: [3.0, 3.6]
+    current_a: 0.005
+    decoupling: [100nF, 1uF]
+    params:
+      gain_db: 46
+
+  - ref: U3
+    role: codec
+    part: 音频 codec B
+    package: QFN-40
+    supply_rails: [3V3]
+    supply_range_v: [3.0, 3.6]
+    io_voltage_v: 3.3
+    current_a: 0.018
+    decoupling: [100nF, 10uF]
+    params:
+      adc_bits: 24
+      dac_bits: 24
+
+  - ref: U5
+    role: amp
+    part: 耳机功放模块
+    package: Module
+    supply_rails: [5V_A]
+    supply_range_v: [4.5, 5.5]
+    current_a: 0.04
+    decoupling: [100nF, 10uF]
+
+  - ref: J1
+    role: connector
+    part: 3.5 mm 耳机座
+    package: THT
+
+connections:
+  - net: MIC_OUT
+    type: analog
+    endpoints:
+      - { ref: MK1, pin: OUT }
+      - { ref: U2, pin: IN }
+
+  - net: PREAMP_OUT
+    type: analog
+    endpoints:
+      - { ref: U2, pin: OUT }
+      - { ref: U3, pin: ADC_IN }
+
+  - net: I2S_CODEC
+    type: i2s
+    voltage_v: 3.3
+    endpoints:
+      - { ref: U3, pin: BCLK }
+      - { ref: U1, pin: I2S_IN }
+
+  - net: LINE_OUT
+    type: analog
+    endpoints:
+      - { ref: U3, pin: DAC_OUT }
+      - { ref: U5, pin: IN }
+
+  - net: HP_OUT
+    type: analog
+    endpoints:
+      - { ref: U5, pin: OUT }
+      - { ref: J1, pin: TIP }
+
+  - net: USB_5V
+    type: power
+    endpoints:
+      - { ref: U4, pin: VIN }

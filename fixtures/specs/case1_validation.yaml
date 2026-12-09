@@ -1,0 +1,96 @@
+schema_version: "0.1"
+board:
+  name: validation-audio-board
+  revision: A
+  stage: validation
+  description: 验证阶段：通用开发板 + 数字 MEMS 麦 + 现成 DAC/功放模块，只验证音频链路与流程
+
+power:
+  inputs:
+    - name: USB_5V
+      voltage_v: 5.0
+      max_current_a: 0.5
+      notes: USB 供电
+  rails:
+    - name: 3V3
+      voltage_v: 3.3
+      max_current_a: 0.3
+      source: U1
+      notes: 开发板板载 LDO 输出
+    - name: 5V_A
+      voltage_v: 5.0
+      max_current_a: 0.2
+      source: USB_5V
+      notes: 功放直接取 5 V
+
+components:
+  - ref: U1
+    role: mcu
+    part: 通用 MCU 开发板
+    package: Module
+    supply_rails: [USB_5V]
+    supply_range_v: [4.5, 5.5]
+    io_voltage_v: 3.3
+    current_a: 0.08
+    decoupling: [100nF, 10uF]
+
+  - ref: MK1
+    role: mic
+    part: 数字 MEMS 麦克风模块
+    package: Module
+    supply_rails: [3V3]
+    supply_range_v: [1.6, 3.6]
+    io_voltage_v: 3.3
+    current_a: 0.001
+    decoupling: [100nF, 1uF]
+    params:
+      mic_type: digital_mems
+      interface: i2s
+      lr_pin: GND
+
+  - ref: U2
+    role: dac
+    part: 现成 DAC 模块
+    package: Module
+    supply_rails: [3V3]
+    supply_range_v: [3.0, 3.6]
+    io_voltage_v: 3.3
+    current_a: 0.02
+    decoupling: [100nF, 10uF]
+    params:
+      output: single_ended
+
+  - ref: U3
+    role: amp
+    part: 现成耳机功放模块
+    package: Module
+    supply_rails: [5V_A]
+    supply_range_v: [4.5, 5.5]
+    current_a: 0.03
+    decoupling: [100nF, 10uF]
+
+connections:
+  - net: I2S_MIC
+    type: i2s
+    voltage_v: 3.3
+    endpoints:
+      - { ref: MK1, pin: SD }
+      - { ref: U1, pin: I2S_IN }
+
+  - net: I2S_DAC
+    type: i2s
+    voltage_v: 3.3
+    endpoints:
+      - { ref: U1, pin: I2S_OUT }
+      - { ref: U2, pin: DIN }
+
+  - net: AUDIO_OUT
+    type: analog
+    endpoints:
+      - { ref: U2, pin: LOUT }
+      - { ref: U3, pin: IN }
+
+  - net: USB_5V
+    type: power
+    endpoints:
+      - { ref: U1, pin: VBUS }
