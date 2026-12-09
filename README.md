@@ -16,7 +16,8 @@
 - 8 条 spec 级规则，输出 PASS / FAIL / UNKNOWN 与可追溯依据
 - `inspect` / `check` / `diff` 三个命令
 - 3 个场景案例 + 1 个故意失败案例
-- 15 个自动化测试
+- 21 个自动化测试
+- `.eprj3` 解析器：工程索引、器件/BOM、引脚网络、PCB 概况
 - 官方 555 呼吸灯练习：EDA CLI 建工程 → 原理图 → PCB → DRC 0 违规 → BOM/Gerber 导出
 
 未开始：
@@ -57,6 +58,7 @@ python -m pytest -q
 | `inspect` | 解析 spec，输出板级摘要（器件、电源、接口） | spec 非法时报错退出 |
 | `check` | 跑 8 条规则，输出 PASS/FAIL/UNKNOWN 报告 | 存在 FAIL 时退出码为 1 |
 | `diff` | 比较两份 spec 的器件、电源轨、接口差异 | 始终退出码 0 |
+| `project` | 解析嘉立创 EDA `.eprj3` 工程，输出器件、网络与 PCB 摘要 | 工程非法时报错退出 |
 
 所有命令都支持 `--json` 和 `--out <文件>`。
 
@@ -132,7 +134,21 @@ abcopilot check fixtures/specs/case1_invalid_level.yaml
 lceda-pro open --path "fixtures/eprj3/555呼吸灯板/555呼吸灯板.eprj3"
 ```
 
-该练习用于验证 EDA CLI 工具链，并作为后续 `.eprj3` 解析器的真实样例；它不是 AudioBoard Copilot 的功能本体。
+该练习用于验证 EDA CLI 工具链，并作为后续 `.eprj3` 解析器的真实样例；它不是 AudioBoard Copilot 的功能本体。练习板的 PCB 曾用 EDA 自带自动布局/布线做冒烟验证；后续正式板卡改为手动布局/布线，工具本身不提供自动布线功能。
+
+### 用工具解析这个工程
+
+```powershell
+abcopilot project fixtures/eprj3/555呼吸灯板
+abcopilot project fixtures/eprj3/555呼吸灯板 --json
+```
+
+预期输出：
+
+- 板子 `555_breathing_led`，1 个原理图页，1 个 PCB
+- 17 个器件及供应商编号（如 U1 = C7707、J1 = C165948）
+- 11 个网络及每个网络的引脚（如 `BAT_P` 包含 `U1.8 VDD`、`U2.5 BAT`）
+- PCB 概况：172 段走线、15 个过孔、板框 49.53 × 55.88 mm
 
 ## 规则表（v0.1）
 
@@ -203,15 +219,16 @@ audio-board-copilot/
 ├─ LICENSE
 ├─ pyproject.toml
 ├─ src/audioboard_copilot/
-│  ├─ cli.py              # inspect / check / diff
+│  ├─ cli.py              # inspect / check / diff / project
 │  ├─ diff.py             # spec 差异
 │  ├─ spec/               # spec 模型与加载
+│  ├─ eprj3/              # .eprj3 工程解析（索引/原理图/PCB）
 │  ├─ rules/              # 8 条规则
 │  └─ report/             # Markdown 报告
 ├─ fixtures/
 │  ├─ specs/              # 3 个场景案例 + 1 个故意失败案例
-│  └─ eprj3/555呼吸灯板/  # 自制的 EDA CLI 练习工程（阶段 1 解析样例）
-└─ tests/                 # 15 个测试
+│  └─ eprj3/555呼吸灯板/  # 自制的 EDA CLI 练习工程
+└─ tests/                 # 21 个测试
 ```
 
 ## 可复现设计
@@ -227,7 +244,7 @@ audio-board-copilot/
 | 阶段 | 内容 | 状态 |
 |---|---|---|
 | 0. 骨架 | spec v0.1、8 条 spec 级规则、3 个案例、CLI、官方 555 练习 | 已完成 |
-| 1. EDA 接入 | `.eprj3` 解析（元件/网络/BOM）、CLI 封装、DRC | 未开始 |
+| 1. EDA 接入 | `.eprj3` 解析（器件/网络/BOM/PCB 概况）已完成；CLI 封装、DRC 未开始 | 进行中 |
 | 2. 规则扩展 | 模拟/数字分区、地、时钟、过孔、DFM 等 12 条目标规则 | 未开始 |
 | 3. 交付 | 完整 README/验收表、演示视频、提交材料 | 未开始 |
 

@@ -42,3 +42,23 @@ def test_diff_ok() -> None:
     assert result.exit_code == 0
     assert "U5" in result.output
     assert "5V_A" in result.output
+
+
+def test_project_eprj3_ok() -> None:
+    project_dir = (
+        Path(__file__).resolve().parents[1] / "fixtures" / "eprj3" / "555呼吸灯板"
+    )
+    result = CliRunner().invoke(main, ["project", str(project_dir)])
+    assert result.exit_code == 0
+    assert "555_breathing_led" in result.output
+    assert "C165948" in result.output
+
+
+def test_project_eprj3_json() -> None:
+    project_dir = (
+        Path(__file__).resolve().parents[1] / "fixtures" / "eprj3" / "555呼吸灯板"
+    )
+    result = CliRunner().invoke(main, ["project", str(project_dir), "--json"])
+    assert result.exit_code == 0
+    assert '"supplier_part": "C7707"' in result.output
+    assert '"outline_mm"' in result.output

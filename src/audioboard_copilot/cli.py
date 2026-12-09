@@ -1,19 +1,23 @@
-"""命令行入口：inspect / check / diff。"""
+"""命令行入口：inspect / check / diff / project。"""
 
 from __future__ import annotations
 
 import json
+from dataclasses import fields, is_dataclass
 from pathlib import Path
+from typing import Any
 
 import click
 
 from . import __version__
 from .diff import diff_specs, render_diff_text
-from .report import render_check, render_inspect
+from .eprj3 import Eprj3Error, load_eprj3
+from .report import render_check, render_inspect, render_project
 from .rules import RuleStatus, run_all_rules
 from .spec import BoardSpec, SpecError, load_spec
 
 SPEC_ARG = click.Path(exists=True, dir_okay=False, path_type=Path)
+PROJECT_ARG = click.Path(exists=True, path_type=Path)
 OUT_OPTION = click.option(
     "--out",
     type=click.Path(dir_okay=False, path_type=Path),
@@ -26,6 +30,25 @@ def _load(path: Path) -> BoardSpec:
         return load_spec(path)
     except SpecError as exc:
         raise click.ClickException(str(exc)) from exc
+
+
+def _load_project(path: Path):
+    try:
+        return load_eprj3(path)
+    except Eprj3Error as exc:
+        raise click.ClickException(str(exc)) from exc
+
+
+def _jsonable(value: Any) -> Any:
+    if is_dataclass(value) and not isinstance(value, type):
+        return {field.name: _jsonable(getattr(value, field.name)) for field in fields(value)}
+    if isinstance(value, Path):
+        return str(value)
+    if isinstance(value, dict):
+        return {str(key): _jsonable(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_jsonable(item) for item in value]
+    return value
 
 
 def _emit(text: str, out: Path | None) -> None:
@@ -115,4 +138,18 @@ def diff_cmd(old_spec: Path, new_spec: Path, as_json: bool, out: Path | None) ->
         text = json.dumps(diff, ensure_ascii=False, indent=2)
     else:
         text = render_diff_text(diff)
+    _emit(text, out)
+
+
+@main.command(name="project")
+@click.argument("project_path", type=PROJECT_ARG)
+@click.option("--json", "as_json", is_flag=True, help="以 JSON 输出")
+@OUT_OPTION
+def project_cmd(project_path: Path, as_json: bool, out: Path | None) -> None:
+    """解析嘉立创 EDA `.eprj3` 工程，输出器件、网络与 PCB 摘要。"""
+    project = _load_project(project_path)
+    if as_json:
+        text = json.dumps(_jsonable(project), ensure_ascii=False, indent=2)
+    else:
+        text = render_project(project)
     _emit(text, out)

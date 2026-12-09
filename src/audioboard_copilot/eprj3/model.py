@@ -1,0 +1,75 @@
+"""`.eprj3` 工程解析结果的数据模型。"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from pathlib import Path
+
+
+@dataclass
+class PinInfo:
+    number: str
+    name: str
+    net: str | None = None
+    x: float | None = None
+    y: float | None = None
+
+
+@dataclass
+class SchematicComponent:
+    ref: str
+    name: str
+    symbol: str | None
+    footprint: str | None
+    supplier_part: str | None
+    manufacturer: str | None
+    manufacturer_part: str | None
+    x: float
+    y: float
+    rotation: float
+    pins: list[PinInfo] = field(default_factory=list)
+
+
+@dataclass
+class SchematicPage:
+    name: str
+    file: Path
+    components: list[SchematicComponent] = field(default_factory=list)
+    nets: dict[str, list[str]] = field(default_factory=dict)
+    wire_count: int = 0
+    net_label_count: int = 0
+
+
+@dataclass
+class PcbComponent:
+    ref: str
+    name: str | None
+    footprint: str | None
+    x: float
+    y: float
+    rotation: float
+    layer: str
+
+
+@dataclass
+class Pcb:
+    name: str
+    file: Path
+    components: list[PcbComponent] = field(default_factory=list)
+    pad_nets: dict[str, dict[str, str]] = field(default_factory=dict)
+    tracks_by_net: dict[str, int] = field(default_factory=dict)
+    track_count: int = 0
+    via_count: int = 0
+    net_count: int = 0
+    outline_mm: tuple[float, float] | None = None
+
+
+@dataclass
+class Eprj3Project:
+    index_file: Path
+    name: str
+    format: str
+    boards: list[str] = field(default_factory=list)
+    pages: list[SchematicPage] = field(default_factory=list)
+    pcbs: list[Pcb] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
