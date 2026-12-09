@@ -1,10 +1,13 @@
+import json
 from pathlib import Path
 
 import pytest
 
 from audioboard_copilot.spec import SpecError, load_spec
 
-FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "specs"
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+FIXTURES = PROJECT_ROOT / "fixtures" / "specs"
+EPRJ3_FIXTURES = PROJECT_ROOT / "fixtures" / "eprj3"
 
 
 def test_load_case1() -> None:
@@ -44,3 +47,17 @@ component:
     )
     with pytest.raises(SpecError, match="校验失败"):
         load_spec(spec_path)
+
+
+def test_eprj3_fixture_layout() -> None:
+    root = EPRJ3_FIXTURES / "555呼吸灯板"
+    index_path = root / "555呼吸灯板.eprj3"
+    assert index_path.is_file()
+
+    index = json.loads(index_path.read_text(encoding="utf-8"))
+    assert index["format"] == "folder"
+    boards = index["profile"]["boards"].values()
+    assert any(board["title"] == "555_breathing_led" for board in boards)
+
+    assert (root / "sch" / "SCH_555" / "P1.esch2").is_file()
+    assert (root / "pcb" / "PCB_555.epcb2").is_file()

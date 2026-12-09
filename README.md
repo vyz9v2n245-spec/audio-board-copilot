@@ -16,7 +16,8 @@
 - 8 条 spec 级规则，输出 PASS / FAIL / UNKNOWN 与可追溯依据
 - `inspect` / `check` / `diff` 三个命令
 - 3 个场景案例 + 1 个故意失败案例
-- 14 个自动化测试
+- 15 个自动化测试
+- 官方 555 呼吸灯练习：EDA CLI 建工程 → 原理图 → PCB → DRC 0 违规 → BOM/Gerber 导出
 
 未开始：
 
@@ -115,6 +116,24 @@ abcopilot check fixtures/specs/case1_invalid_level.yaml
 
 预期：`R03`（去耦缺失）与 `R04`（IO 电平不匹配）为 FAIL，退出码 1。
 
+## 官方 555 呼吸灯练习（阶段 0，已完成）
+
+按赛事页面的热身要求，用嘉立创 EDA CLI 完成了一块「锂电池供电、Type-C 充电的 555 呼吸灯板」：
+
+- 客户端：嘉立创 EDA 专业版 4.1.126（CLI `lceda-pro`）
+- 原理图：17 个器件（TLC555、TP4056、USB-C、电池座、阻容、LED），用网络标签连接
+- PCB：50 × 56 mm 板框，自动布局 + 自动布线
+- 验证：DRC 0 违规；网表逐脚核对通过；BOM 与 Gerber 已导出
+- Fixture：[fixtures/eprj3/555呼吸灯板](fixtures/eprj3/555呼吸灯板)（自制，可公开）
+
+复现打开：
+
+```powershell
+lceda-pro open --path "fixtures/eprj3/555呼吸灯板/555呼吸灯板.eprj3"
+```
+
+该练习用于验证 EDA CLI 工具链，并作为后续 `.eprj3` 解析器的真实样例；它不是 AudioBoard Copilot 的功能本体。
+
 ## 规则表（v0.1）
 
 | 规则 | 内容 | 判据 |
@@ -189,8 +208,10 @@ audio-board-copilot/
 │  ├─ spec/               # spec 模型与加载
 │  ├─ rules/              # 8 条规则
 │  └─ report/             # Markdown 报告
-├─ fixtures/specs/        # 3 个场景案例 + 1 个失败案例
-└─ tests/                 # 14 个测试
+├─ fixtures/
+│  ├─ specs/              # 3 个场景案例 + 1 个故意失败案例
+│  └─ eprj3/555呼吸灯板/  # 自制的 EDA CLI 练习工程（阶段 1 解析样例）
+└─ tests/                 # 15 个测试
 ```
 
 ## 可复现设计
@@ -199,12 +220,13 @@ audio-board-copilot/
 - 固定 fixture；报告写入 spec SHA-256，便于核对输入版本
 - 固定命令与预期结果；`check` 的退出码可直接用于 CI
 - 后续接入嘉立创 EDA 时固定客户端版本（4.1.70+），并记录 DRC 配置
+- `.eprj3` fixture 由本仓库自制（555 呼吸灯练习板），不含第三方未公开工程
 
 ## 路线图
 
 | 阶段 | 内容 | 状态 |
 |---|---|---|
-| 0. 骨架 | spec v0.1、8 条 spec 级规则、3 个案例、CLI | 已完成 |
+| 0. 骨架 | spec v0.1、8 条 spec 级规则、3 个案例、CLI、官方 555 练习 | 已完成 |
 | 1. EDA 接入 | `.eprj3` 解析（元件/网络/BOM）、CLI 封装、DRC | 未开始 |
 | 2. 规则扩展 | 模拟/数字分区、地、时钟、过孔、DFM 等 12 条目标规则 | 未开始 |
 | 3. 交付 | 完整 README/验收表、演示视频、提交材料 | 未开始 |
