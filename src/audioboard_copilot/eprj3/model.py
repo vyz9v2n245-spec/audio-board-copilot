@@ -34,6 +34,7 @@ class SchematicComponent:
 class SchematicPage:
     name: str
     file: Path
+    board: str | None = None
     components: list[SchematicComponent] = field(default_factory=list)
     nets: dict[str, list[str]] = field(default_factory=dict)
     wire_count: int = 0
@@ -56,6 +57,7 @@ class PcbComponent:
 class Pcb:
     name: str
     file: Path
+    board: str | None = None
     components: list[PcbComponent] = field(default_factory=list)
     pad_nets: dict[str, dict[str, str]] = field(default_factory=dict)
     tracks_by_net: dict[str, int] = field(default_factory=dict)

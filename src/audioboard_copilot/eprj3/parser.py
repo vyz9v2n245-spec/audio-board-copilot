@@ -180,7 +180,9 @@ def _coord_key(x: float, y: float) -> tuple[float, float]:
     return round(x, COORD_DIGITS), round(y, COORD_DIGITS)
 
 
-def _parse_schematic_page(path: Path, page_name: str) -> SchematicPage:
+def _parse_schematic_page(
+    path: Path, page_name: str, board: str | None = None
+) -> SchematicPage:
     all_records = read_records(path)
     sections = _split_sections(all_records)
     records = _main_section(sections, "SCH_PAGE")
@@ -334,6 +336,7 @@ def _parse_schematic_page(path: Path, page_name: str) -> SchematicPage:
     return SchematicPage(
         name=page_name,
         file=path,
+        board=board,
         components=components,
         nets=nets,
         wire_count=len(lines_by_group),
@@ -341,7 +344,7 @@ def _parse_schematic_page(path: Path, page_name: str) -> SchematicPage:
     )
 
 
-def _parse_pcb(path: Path, pcb_name: str) -> Pcb:
+def _parse_pcb(path: Path, pcb_name: str, board: str | None = None) -> Pcb:
     all_records = read_records(path)
     sections = _split_sections(all_records)
     records = _main_section(sections, "PCB")
@@ -460,6 +463,7 @@ def _parse_pcb(path: Path, pcb_name: str) -> Pcb:
     return Pcb(
         name=pcb_name,
         file=path,
+        board=board,
         components=components,
         pad_nets=dict(pad_nets),
         tracks_by_net=dict(sorted(tracks_by_net.items())),
@@ -482,10 +486,11 @@ def load_eprj3(path: Path) -> Eprj3Project:
     profile = data.get("profile") or {}
     warnings: list[str] = []
 
-    boards = [
-        str(board.get("title") or board.get("name") or uuid)
+    board_titles = {
+        str(uuid): str(board.get("title") or board.get("name") or uuid)
         for uuid, board in (profile.get("boards") or {}).items()
-    ]
+    }
+    boards = list(board_titles.values())
 
     pages: list[SchematicPage] = []
     schematics = profile.get("schematics") or {}
@@ -506,7 +511,10 @@ def load_eprj3(path: Path) -> Eprj3Project:
             if not page_file.is_file():
                 warnings.append(f"原理图页文件不存在: {page_file}")
                 continue
-            pages.append(_parse_schematic_page(page_file, sheet_title))
+            board_title = board_titles.get(str(schematic.get("board")))
+            pages.append(
+                _parse_schematic_page(page_file, sheet_title, board_title)
+            )
 
     pcbs: list[Pcb] = []
     for pcb_uuid, pcb in (profile.get("pcbs") or {}).items():
@@ -515,7 +523,8 @@ def load_eprj3(path: Path) -> Eprj3Project:
         if not pcb_file.is_file():
             warnings.append(f"PCB 文件不存在: {pcb_file}")
             continue
-        pcbs.append(_parse_pcb(pcb_file, pcb_title))
+        board_title = board_titles.get(str(pcb.get("board")))
+        pcbs.append(_parse_pcb(pcb_file, pcb_title, board_title))
 
     return Eprj3Project(
         index_file=index_file,

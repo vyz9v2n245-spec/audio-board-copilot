@@ -34,6 +34,7 @@ def render_project(project: Eprj3Project) -> str:
             "",
             f"- 器件 {len(page.components)}，网络 {len(page.nets)}，"
             f"导线组 {page.wire_count}，网络标签 {page.net_label_count}",
+            f"- 板子：{page.board or '-'}",
             f"- 文件：{page.file}",
             "",
             "### 器件",
@@ -65,6 +66,7 @@ def render_project(project: Eprj3Project) -> str:
             "",
             f"- 器件 {len(pcb.components)}，网络 {pcb.net_count}，"
             f"走线 {pcb.track_count}，过孔 {pcb.via_count}，板框 {outline}",
+            f"- 板子：{pcb.board or '-'}",
             f"- 文件：{pcb.file}",
             "",
             "### 器件",

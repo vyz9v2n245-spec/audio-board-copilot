@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import re
+from collections import Counter
 
 from ..eprj3 import Eprj3Project
 from .base import RuleResult, RuleStatus
@@ -35,17 +36,29 @@ def _is_capacitor(ref: str) -> bool:
     return ref.strip().upper().startswith("C")
 
 
+def _board_groups(project: Eprj3Project) -> dict[str, tuple[list, list]]:
+    """按板子归属分组：board 名 -> ([原理图页], [PCB])。"""
+    groups: dict[str, tuple[list, list]] = {}
+    for page in project.pages:
+        key = page.board or ""
+        groups.setdefault(key, ([], []))[0].append(page)
+    for pcb in project.pcbs:
+        key = pcb.board or ""
+        groups.setdefault(key, ([], []))[1].append(pcb)
+    return groups
+
+
 def rule_p01_bom_completeness(project: Eprj3Project) -> RuleResult:
     issues: list[str] = []
     total = 0
-    seen_refs: set[str] = set()
 
     for page in project.pages:
+        page_refs: set[str] = set()
         for component in page.components:
             total += 1
-            if component.ref in seen_refs:
-                issues.append(f"位号重复: {component.ref}")
-            seen_refs.add(component.ref)
+            if component.ref in page_refs:
+                issues.append(f"{page.name}: 位号重复 {component.ref}")
+            page_refs.add(component.ref)
             if not component.supplier_part:
                 issues.append(f"{component.ref} 缺少供应商编号")
             if not component.footprint:
@@ -154,67 +167,114 @@ def rule_p03_single_pin_nets(project: Eprj3Project) -> RuleResult:
 
 
 def rule_p04_reference_match(project: Eprj3Project) -> RuleResult:
-    if len(project.pages) != 1 or len(project.pcbs) != 1:
+    groups = _board_groups(project)
+    if not groups:
         return RuleResult(
             rule_id="P04",
             title="原理图/PCB 器件一致性",
             status=RuleStatus.UNKNOWN,
-            message="当前只支持单页原理图 + 单 PCB 的逐板核对",
+            message="工程内没有原理图或 PCB",
         )
 
-    schematic_refs = {component.ref for component in project.pages[0].components}
-    pcb_refs = {component.ref for component in project.pcbs[0].components}
-    missing_on_pcb = sorted(schematic_refs - pcb_refs)
-    missing_on_schematic = sorted(pcb_refs - schematic_refs)
-
-    if missing_on_pcb or missing_on_schematic:
-        evidence = [f"PCB 缺少: {', '.join(missing_on_pcb)}"] if missing_on_pcb else []
+    issues: list[str] = []
+    unknown: list[str] = []
+    compared = 0
+    for board, (pages, pcbs) in sorted(groups.items()):
+        label = board or "未命名板"
+        if not pages or not pcbs:
+            unknown.append(f"{label} 缺少原理图或 PCB")
+            continue
+        compared += 1
+        schematic_refs = {
+            component.ref for page in pages for component in page.components
+        }
+        pcb_refs = {
+            component.ref for pcb in pcbs for component in pcb.components
+        }
+        missing_on_pcb = sorted(schematic_refs - pcb_refs)
+        missing_on_schematic = sorted(pcb_refs - schematic_refs)
+        if missing_on_pcb:
+            issues.append(f"{label} PCB 缺少: {', '.join(missing_on_pcb)}")
         if missing_on_schematic:
-            evidence.append(f"原理图缺少: {', '.join(missing_on_schematic)}")
+            issues.append(f"{label} 原理图缺少: {', '.join(missing_on_schematic)}")
+
+    if issues:
         return RuleResult(
             rule_id="P04",
             title="原理图/PCB 器件一致性",
             status=RuleStatus.FAIL,
             message="原理图与 PCB 的位号集合不一致",
-            evidence=tuple(evidence),
+            evidence=tuple(issues + unknown),
+        )
+    if unknown:
+        return RuleResult(
+            rule_id="P04",
+            title="原理图/PCB 器件一致性",
+            status=RuleStatus.UNKNOWN,
+            message="部分板子缺少原理图或 PCB，无法完全核对",
+            evidence=tuple(unknown),
         )
     return RuleResult(
         rule_id="P04",
         title="原理图/PCB 器件一致性",
         status=RuleStatus.PASS,
-        message=f"原理图与 PCB 的 {len(schematic_refs)} 个位号完全一致",
+        message=f"{compared} 块板的原理图与 PCB 位号完全一致",
     )
 
 
 def rule_p05_net_match(project: Eprj3Project) -> RuleResult:
-    if len(project.pages) != 1 or len(project.pcbs) != 1:
+    groups = _board_groups(project)
+    if not groups:
         return RuleResult(
             rule_id="P05",
             title="原理图/PCB 网络一致性",
             status=RuleStatus.UNKNOWN,
-            message="当前只支持单页原理图 + 单 PCB 的逐板核对",
+            message="工程内没有原理图或 PCB",
         )
 
-    schematic_nets = set(project.pages[0].nets)
-    pcb = project.pcbs[0]
-    pcb_nets = {
-        net for pads in pcb.pad_nets.values() for net in pads.values()
-    } | set(pcb.tracks_by_net)
-    missing_on_pcb = sorted(schematic_nets - pcb_nets)
+    issues: list[str] = []
+    unknown: list[str] = []
+    compared = 0
+    for board, (pages, pcbs) in sorted(groups.items()):
+        label = board or "未命名板"
+        if not pages or not pcbs:
+            unknown.append(f"{label} 缺少原理图或 PCB")
+            continue
+        compared += 1
+        schematic_nets: set[str] = set()
+        for page in pages:
+            schematic_nets.update(page.nets)
+        pcb_nets: set[str] = set()
+        for pcb in pcbs:
+            pcb_nets.update(
+                net for pads in pcb.pad_nets.values() for net in pads.values()
+            )
+            pcb_nets.update(pcb.tracks_by_net)
+        missing_on_pcb = sorted(schematic_nets - pcb_nets)
+        if missing_on_pcb:
+            issues.append(f"{label}: {', '.join(missing_on_pcb)}")
 
-    if missing_on_pcb:
+    if issues:
         return RuleResult(
             rule_id="P05",
             title="原理图/PCB 网络一致性",
             status=RuleStatus.FAIL,
-            message=f"有 {len(missing_on_pcb)} 个原理图网络没有出现在 PCB 上",
-            evidence=tuple(missing_on_pcb),
+            message="有原理图网络没有出现在对应 PCB 上",
+            evidence=tuple(issues + unknown),
+        )
+    if unknown:
+        return RuleResult(
+            rule_id="P05",
+            title="原理图/PCB 网络一致性",
+            status=RuleStatus.UNKNOWN,
+            message="部分板子缺少原理图或 PCB，无法完全核对",
+            evidence=tuple(unknown),
         )
     return RuleResult(
         rule_id="P05",
         title="原理图/PCB 网络一致性",
         status=RuleStatus.PASS,
-        message=f"{len(schematic_nets)} 个原理图网络均已同步到 PCB",
+        message=f"{compared} 块板的原理图网络均已同步到 PCB",
     )
 
 
@@ -272,40 +332,65 @@ def rule_p07_power_ground_short(project: Eprj3Project) -> RuleResult:
 
 
 def rule_p08_pad_count(project: Eprj3Project) -> RuleResult:
-    if len(project.pages) != 1 or len(project.pcbs) != 1:
+    groups = _board_groups(project)
+    if not groups:
         return RuleResult(
             rule_id="P08",
             title="封装焊盘数一致性",
             status=RuleStatus.UNKNOWN,
-            message="当前只支持单页原理图 + 单 PCB 的逐板核对",
+            message="工程内没有原理图或 PCB",
         )
 
-    schematic_pins = {
-        component.ref: len(component.pins)
-        for component in project.pages[0].components
-    }
-    pcb_pads = {
-        component.ref: component.pad_count
-        for component in project.pcbs[0].components
-    }
-    issues = [
-        f"{ref}: 原理图 {schematic_pins[ref]} 个引脚，PCB {pcb_pads[ref]} 个焊盘"
-        for ref in sorted(set(schematic_pins) & set(pcb_pads))
-        if schematic_pins[ref] and pcb_pads[ref] and schematic_pins[ref] != pcb_pads[ref]
-    ]
+    issues: list[str] = []
+    unknown: list[str] = []
+    checked = 0
+    for board, (pages, pcbs) in sorted(groups.items()):
+        label = board or "未命名板"
+        if not pages or not pcbs:
+            unknown.append(f"{label} 缺少原理图或 PCB")
+            continue
+        schematic_pins: dict[str, int] = {}
+        for page in pages:
+            for component in page.components:
+                schematic_pins[component.ref] = len(component.pins)
+        pcb_pads: dict[str, int] = {}
+        for pcb in pcbs:
+            for component in pcb.components:
+                pcb_pads[component.ref] = component.pad_count
+
+        for ref in sorted(set(schematic_pins) & set(pcb_pads)):
+            checked += 1
+            if (
+                schematic_pins[ref]
+                and pcb_pads[ref]
+                and schematic_pins[ref] != pcb_pads[ref]
+            ):
+                issues.append(
+                    f"{label}: {ref} 原理图 {schematic_pins[ref]} 个引脚，"
+                    f"PCB {pcb_pads[ref]} 个焊盘"
+                )
+
     if issues:
         return RuleResult(
             rule_id="P08",
             title="封装焊盘数一致性",
             status=RuleStatus.FAIL,
             message=f"发现 {len(issues)} 个器件的引脚数与焊盘数不一致",
-            evidence=tuple(issues),
+            evidence=tuple(issues + unknown),
+        )
+    if unknown:
+        return RuleResult(
+            rule_id="P08",
+            title="封装焊盘数一致性",
+            status=RuleStatus.UNKNOWN,
+            message="部分板子缺少原理图或 PCB，无法完全核对",
+            evidence=tuple(unknown),
         )
     return RuleResult(
         rule_id="P08",
         title="封装焊盘数一致性",
         status=RuleStatus.PASS,
-        message=f"{len(schematic_pins)} 个器件的原理图引脚数与 PCB 焊盘数一致",
+        message=f"{checked} 个器件的原理图引脚数与 PCB 焊盘数一致",
     )
 
 
@@ -349,42 +434,59 @@ def rule_p09_power_pin_floating(project: Eprj3Project) -> RuleResult:
 
 
 def rule_p10_routing_completeness(project: Eprj3Project) -> RuleResult:
-    if len(project.pages) != 1 or len(project.pcbs) != 1:
+    groups = _board_groups(project)
+    if not groups:
         return RuleResult(
             rule_id="P10",
             title="布线完整性",
             status=RuleStatus.UNKNOWN,
-            message="当前只支持单页原理图 + 单 PCB 的逐板核对",
+            message="工程内没有原理图或 PCB",
         )
 
-    page = project.pages[0]
-    pcb = project.pcbs[0]
-    if not page.nets:
-        return RuleResult(
-            rule_id="P10",
-            title="布线完整性",
-            status=RuleStatus.UNKNOWN,
-            message="原理图没有解析到网络，无法检查布线",
-        )
+    issues: list[str] = []
+    unknown: list[str] = []
+    compared = 0
+    for board, (pages, pcbs) in sorted(groups.items()):
+        label = board or "未命名板"
+        if not pages or not pcbs:
+            unknown.append(f"{label} 缺少原理图或 PCB")
+            continue
+        compared += 1
+        schematic_nets: set[str] = set()
+        for page in pages:
+            schematic_nets.update(page.nets)
+        tracks: Counter[str] = Counter()
+        for pcb in pcbs:
+            tracks.update(pcb.tracks_by_net)
+        missing = [
+            net
+            for net in schematic_nets
+            if not _is_ground_net(net) and tracks.get(net, 0) == 0
+        ]
+        if missing:
+            issues.append(f"{label}: {', '.join(sorted(missing))}")
 
-    missing = [
-        net
-        for net in page.nets
-        if not _is_ground_net(net) and pcb.tracks_by_net.get(net, 0) == 0
-    ]
-    if missing:
+    if issues:
         return RuleResult(
             rule_id="P10",
             title="布线完整性",
             status=RuleStatus.FAIL,
-            message=f"有 {len(missing)} 个非地网络没有走线",
-            evidence=tuple(sorted(missing)),
+            message="有非地网络没有走线",
+            evidence=tuple(issues + unknown),
+        )
+    if unknown:
+        return RuleResult(
+            rule_id="P10",
+            title="布线完整性",
+            status=RuleStatus.UNKNOWN,
+            message="部分板子缺少原理图或 PCB，无法完全核对",
+            evidence=tuple(unknown),
         )
     return RuleResult(
         rule_id="P10",
         title="布线完整性",
         status=RuleStatus.PASS,
-        message="所有非地网络都有走线",
+        message=f"{compared} 块板的所有非地网络都有走线",
     )
 
 

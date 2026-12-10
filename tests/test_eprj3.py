@@ -15,6 +15,8 @@ def test_load_project() -> None:
     assert len(project.pages) == 1
     assert len(project.pcbs) == 1
     assert project.warnings == []
+    assert project.pages[0].board == "555_breathing_led"
+    assert project.pcbs[0].board == "555_breathing_led"
 
 
 def test_components_and_bom() -> None:

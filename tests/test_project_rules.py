@@ -86,3 +86,19 @@ def test_unrouted_net_fails_p10() -> None:
     project = copy.deepcopy(load_eprj3(FIXTURE))
     project.pcbs[0].tracks_by_net.pop("BAT_P", None)
     assert _results(project)["P10"].status is RuleStatus.FAIL
+
+
+def test_multi_board_groups_are_compared() -> None:
+    project = copy.deepcopy(load_eprj3(FIXTURE))
+    page = copy.deepcopy(project.pages[0])
+    page.board = "Board2"
+    page.name = "P1_2"
+    pcb = copy.deepcopy(project.pcbs[0])
+    pcb.board = "Board2"
+    pcb.name = "PCB_2"
+    project.pages.append(page)
+    project.pcbs.append(pcb)
+
+    results = _results(project)
+    for rule_id in ("P04", "P05", "P08", "P10"):
+        assert results[rule_id].status is RuleStatus.PASS
