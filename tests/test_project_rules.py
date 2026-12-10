@@ -15,7 +15,7 @@ def _results(project):
 
 def test_project_rules_pass() -> None:
     results = run_project_rules(load_eprj3(FIXTURE))
-    assert len(results) == 10
+    assert len(results) == 12
     assert all(result.status is not RuleStatus.FAIL for result in results)
 
 
@@ -100,5 +100,39 @@ def test_multi_board_groups_are_compared() -> None:
     project.pcbs.append(pcb)
 
     results = _results(project)
-    for rule_id in ("P04", "P05", "P08", "P10"):
+    for rule_id in ("P04", "P05", "P08", "P10", "P11", "P12"):
         assert results[rule_id].status is RuleStatus.PASS
+
+
+def _j1(project):
+    return next(
+        component
+        for component in project.pages[0].components
+        if component.ref == "J1"
+    )
+
+
+def test_usb_one_side_connected_fails_p11() -> None:
+    project = copy.deepcopy(load_eprj3(FIXTURE))
+    j1 = _j1(project)
+    dp1 = next(pin for pin in j1.pins if pin.name == "DP1")
+    dp1.net = "USB_DP"
+    assert _results(project)["P11"].status is RuleStatus.FAIL
+
+
+def test_usb_short_fails_p11() -> None:
+    project = copy.deepcopy(load_eprj3(FIXTURE))
+    j1 = _j1(project)
+    dp1 = next(pin for pin in j1.pins if pin.name == "DP1")
+    dn1 = next(pin for pin in j1.pins if pin.name == "DN1")
+    dp1.net = "USB_D"
+    dn1.net = "USB_D"
+    assert _results(project)["P11"].status is RuleStatus.FAIL
+
+
+def test_connector_ground_floating_fails_p12() -> None:
+    project = copy.deepcopy(load_eprj3(FIXTURE))
+    j1 = _j1(project)
+    gnd = next(pin for pin in j1.pins if pin.number == "A1B12")
+    gnd.net = None
+    assert _results(project)["P12"].status is RuleStatus.FAIL

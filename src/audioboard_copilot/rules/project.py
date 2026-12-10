@@ -19,6 +19,12 @@ POWER_PIN_PATTERN = re.compile(
     re.IGNORECASE,
 )
 
+USB_NAME_PATTERN = re.compile(r"USB|TYPE-?C", re.IGNORECASE)
+USB_DP_PATTERN = re.compile(r"^(DP|D\+|D_P|USB_DP)", re.IGNORECASE)
+USB_DN_PATTERN = re.compile(r"^(DN|D-|D_N|USB_DN)", re.IGNORECASE)
+CONNECTOR_NAME_PATTERN = re.compile(r"CONN|连接器|插座|TYPE-?C|USB", re.IGNORECASE)
+GROUND_PIN_NAMES = {"GND", "VSS", "EH", "SHIELD", "SH"}
+
 
 def _is_ground_net(net: str) -> bool:
     return net.strip().upper() in GROUND_NETS
@@ -490,6 +496,92 @@ def rule_p10_routing_completeness(project: Eprj3Project) -> RuleResult:
     )
 
 
+def rule_p11_usb_differential(project: Eprj3Project) -> RuleResult:
+    issues: list[str] = []
+    checked = 0
+    for page in project.pages:
+        for component in page.components:
+            if not (USB_NAME_PATTERN.search(component.name) or USB_NAME_PATTERN.search(component.ref)):
+                continue
+            dp_pins = [pin for pin in component.pins if USB_DP_PATTERN.match(pin.name)]
+            dn_pins = [pin for pin in component.pins if USB_DN_PATTERN.match(pin.name)]
+            if not dp_pins or not dn_pins:
+                continue
+            checked += 1
+            dp_nets = {pin.net for pin in dp_pins if pin.net}
+            dn_nets = {pin.net for pin in dn_pins if pin.net}
+            if not dp_nets and not dn_nets:
+                continue  # 只充电、不走 USB 数据，允许悬空
+            if not dp_nets or not dn_nets:
+                issues.append(f"{component.ref}: D+ / D- 只有一侧连接")
+            elif dp_nets & dn_nets:
+                issues.append(f"{component.ref}: D+ 与 D- 短接在同一网络")
+
+    if not checked:
+        return RuleResult(
+            rule_id="P11",
+            title="USB 差分对完整性",
+            status=RuleStatus.UNKNOWN,
+            message="没有识别到 USB 连接器的 D+/D- 引脚",
+        )
+    if issues:
+        return RuleResult(
+            rule_id="P11",
+            title="USB 差分对完整性",
+            status=RuleStatus.FAIL,
+            message=f"发现 {len(issues)} 处 USB 差分连接问题",
+            evidence=tuple(issues),
+        )
+    return RuleResult(
+        rule_id="P11",
+        title="USB 差分对完整性",
+        status=RuleStatus.PASS,
+        message=f"检查 {checked} 个 USB 连接器，D+/D- 连接关系合理",
+    )
+
+
+def rule_p12_connector_ground(project: Eprj3Project) -> RuleResult:
+    issues: list[str] = []
+    checked = 0
+    for page in project.pages:
+        for component in page.components:
+            is_connector = component.ref.strip().upper().startswith("J") or bool(
+                CONNECTOR_NAME_PATTERN.search(component.name)
+            )
+            if not is_connector:
+                continue
+            for pin in component.pins:
+                if pin.name.strip().upper() not in GROUND_PIN_NAMES:
+                    continue
+                checked += 1
+                if not pin.net or not _is_ground_net(pin.net):
+                    issues.append(
+                        f"{component.ref}.{pin.number} {pin.name} 未接到地网络"
+                    )
+
+    if not checked:
+        return RuleResult(
+            rule_id="P12",
+            title="连接器地引脚",
+            status=RuleStatus.UNKNOWN,
+            message="没有识别到连接器的地引脚",
+        )
+    if issues:
+        return RuleResult(
+            rule_id="P12",
+            title="连接器地引脚",
+            status=RuleStatus.FAIL,
+            message=f"发现 {len(issues)} 个连接器地引脚未接地",
+            evidence=tuple(issues),
+        )
+    return RuleResult(
+        rule_id="P12",
+        title="连接器地引脚",
+        status=RuleStatus.PASS,
+        message=f"检查 {checked} 个连接器地引脚，均已接到地网络",
+    )
+
+
 PROJECT_RULES = [
     rule_p01_bom_completeness,
     rule_p02_decoupling,
@@ -501,6 +593,8 @@ PROJECT_RULES = [
     rule_p08_pad_count,
     rule_p09_power_pin_floating,
     rule_p10_routing_completeness,
+    rule_p11_usb_differential,
+    rule_p12_connector_ground,
 ]
 
 
