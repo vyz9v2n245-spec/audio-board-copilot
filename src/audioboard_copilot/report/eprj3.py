@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 
 from ..eda import DrcResult
-from ..eprj3 import Eprj3Project
+from ..eprj3 import Eprj3Project, ProjectDiff
 from ..rules import RuleResult, RuleStatus
 
 
@@ -155,4 +155,76 @@ def render_drc(project_name: str, result: DrcResult) -> str:
                 lines.append(f"- {item}")
             else:
                 lines.append(f"- `{json.dumps(item, ensure_ascii=False)}`")
+    return "\n".join(lines)
+
+
+def _outline_text(outline: tuple[float, float] | None) -> str:
+    if not outline:
+        return "-"
+    return f"{outline[0]:g} × {outline[1]:g} mm"
+
+
+def _render_changed_components(changes) -> list[str]:
+    lines: list[str] = []
+    for change in changes:
+        lines.append(f"~ {change.ref}")
+        for item in change.fields:
+            lines.append(f"    {item.field}: {item.old or '-'} -> {item.new or '-'}")
+    return lines
+
+
+def render_project_diff(diff: ProjectDiff) -> str:
+    lines = [
+        "# 工程差异",
+        "",
+        f"- 旧：{diff.old_name}",
+        f"- 新：{diff.new_name}",
+    ]
+    if not diff.has_changes:
+        lines += ["", "两个工程无差异。"]
+        return "\n".join(lines)
+
+    lines += ["", "## 器件"]
+    for ref in diff.components_added:
+        lines.append(f"+ {ref}")
+    for ref in diff.components_removed:
+        lines.append(f"- {ref}")
+    lines += _render_changed_components(diff.components_changed)
+
+    if diff.nets_added or diff.nets_removed or diff.nets_changed:
+        lines += ["", "## 网络"]
+        for net in diff.nets_added:
+            lines.append(f"+ {net}")
+        for net in diff.nets_removed:
+            lines.append(f"- {net}")
+        for change in diff.nets_changed:
+            lines.append(f"~ {change.net}")
+            if change.added_pins:
+                lines.append(f"    新增引脚: {', '.join(change.added_pins)}")
+            if change.removed_pins:
+                lines.append(f"    移除引脚: {', '.join(change.removed_pins)}")
+
+    if (
+        diff.pcb_components_added
+        or diff.pcb_components_removed
+        or diff.pcb_components_changed
+    ):
+        lines += ["", "## PCB 器件"]
+        for ref in diff.pcb_components_added:
+            lines.append(f"+ {ref}")
+        for ref in diff.pcb_components_removed:
+            lines.append(f"- {ref}")
+        lines += _render_changed_components(diff.pcb_components_changed)
+    else:
+        lines += ["", "## PCB 器件", "", "无变化"]
+
+    lines += [
+        "",
+        "## PCB 统计",
+        "",
+        f"- 走线：{diff.track_count[0]} -> {diff.track_count[1]}",
+        f"- 过孔：{diff.via_count[0]} -> {diff.via_count[1]}",
+        f"- 板框：{_outline_text(diff.outline_mm[0])} -> "
+        f"{_outline_text(diff.outline_mm[1])}",
+    ]
     return "\n".join(lines)

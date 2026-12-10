@@ -13,7 +13,7 @@ from . import __version__
 from .bom import build_bom
 from .diff import diff_specs, render_diff_text
 from .eda import EdaCliError, doctor, run_drc
-from .eprj3 import Eprj3Error, load_eprj3
+from .eprj3 import Eprj3Error, diff_projects, load_eprj3
 from .report import (
     render_bom_csv,
     render_bom_markdown,
@@ -22,6 +22,7 @@ from .report import (
     render_inspect,
     render_project,
     render_project_check,
+    render_project_diff,
 )
 from .rules import RuleStatus, run_all_rules, run_project_rules
 from .spec import BoardSpec, SpecError, load_spec
@@ -219,6 +220,25 @@ def bom_cmd(project_path: Path, fmt: str, out: Path | None) -> None:
     project = _load_project(project_path)
     lines = build_bom(project)
     text = render_bom_csv(lines) if fmt == "csv" else render_bom_markdown(lines)
+    _emit(text, out)
+
+
+@main.command(name="project-diff")
+@click.argument("old_project", type=PROJECT_ARG)
+@click.argument("new_project", type=PROJECT_ARG)
+@click.option("--json", "as_json", is_flag=True, help="以 JSON 输出")
+@OUT_OPTION
+def project_diff_cmd(
+    old_project: Path, new_project: Path, as_json: bool, out: Path | None
+) -> None:
+    """比较两份 `.eprj3` 工程：器件、网络与 PCB 统计。"""
+    old = _load_project(old_project)
+    new = _load_project(new_project)
+    diff = diff_projects(old, new)
+    if as_json:
+        text = json.dumps(_jsonable(diff), ensure_ascii=False, indent=2)
+    else:
+        text = render_project_diff(diff)
     _emit(text, out)
 
 

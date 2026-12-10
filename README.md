@@ -16,10 +16,11 @@
 - 8 条 spec 级规则，输出 PASS / FAIL / UNKNOWN 与可追溯依据
 - `inspect` / `check` / `diff` 三个命令
 - 3 个场景案例 + 1 个故意失败案例
-- 42 个测试（+1 个需本机 EDA 的集成测试）
+- 46 个测试（+1 个需本机 EDA 的集成测试）
 - `.eprj3` 解析器：工程索引、器件/BOM、引脚网络、PCB 概况
 - 工程级规则 10 条：BOM、去耦、单引脚网络、原理图/PCB 一致性、板框、电源短路、焊盘数、电源脚悬空、布线完整性
 - BOM 导出：按供应商编号合并，输出 CSV / Markdown
+- 工程差异：换料后对比器件、网络与 PCB 统计
 - EDA CLI 封装与 DRC 集成：真实打开工程、跑 DRC、自动关闭会话
 - 官方 555 呼吸灯练习：EDA CLI 建工程 → 原理图 → PCB → DRC 0 违规 → BOM/Gerber 导出
 
@@ -64,6 +65,7 @@ python -m pytest -q
 | `project` | 解析嘉立创 EDA `.eprj3` 工程，输出器件、网络与 PCB 摘要 | 工程非法时报错退出 |
 | `check-project` | 对 `.eprj3` 工程跑工程级规则，输出 PASS/FAIL/UNKNOWN | 存在 FAIL 时退出码为 1 |
 | `bom` | 从 `.eprj3` 汇总 BOM，输出 CSV / Markdown | 工程非法时报错退出 |
+| `project-diff` | 比较两份 `.eprj3` 工程的器件、网络与 PCB 统计 | 工程非法时报错退出 |
 | `drc` | 调用嘉立创 EDA CLI 打开工程并跑 DRC | 存在违规时退出码为 1 |
 | `eda-doctor` | 检查本机 EDA CLI 与编辑器连接状态 | CLI 不可用时退出 |
 
@@ -192,6 +194,15 @@ abcopilot bom fixtures/eprj3/555呼吸灯板 --out out/555_BOM.csv
 
 CSV 表头兼容嘉立创下单习惯：`Comment, Designator, Footprint, LCSC Part #, Manufacturer, Manufacturer Part, Quantity`。相同供应商编号的器件会合并成一行，位号用逗号连接。
 
+### 比较两份工程
+
+```powershell
+abcopilot project-diff 旧工程目录 新工程目录
+abcopilot project-diff 旧工程目录 新工程目录 --json
+```
+
+输出器件增删改、网络增删与引脚变化、PCB 器件与走线/过孔/板框统计变化。该项不比较布局坐标，避免自动布局造成的噪声。
+
 ## 规则表（v0.1）
 
 | 规则 | 内容 | 判据 |
@@ -288,7 +299,7 @@ audio-board-copilot/
 ├─ fixtures/
 │  ├─ specs/              # 3 个场景案例 + 1 个故意失败案例
 │  └─ eprj3/555呼吸灯板/  # 自制的 EDA CLI 练习工程
-└─ tests/                 # 42 个测试 + 1 个集成测试
+└─ tests/                 # 46 个测试 + 1 个集成测试
 ```
 
 ## 可复现设计
@@ -305,7 +316,7 @@ audio-board-copilot/
 |---|---|---|
 | 0. 骨架 | spec v0.1、8 条 spec 级规则、3 个案例、CLI、官方 555 练习 | 已完成 |
 | 1. EDA 接入 | `.eprj3` 解析、9 条工程规则、CLI 封装与 DRC 集成 | 已完成 |
-| 2. 规则扩展 | 模拟/数字分区、地、时钟、过孔、DFM 等 12 条目标规则 | 未开始 |
+| 2. 规则扩展 | 模拟/数字分区、地、时钟、过孔、DFM 等 12 条目标规则；工程差异已完成 | 进行中 |
 | 3. 交付 | 完整 README/验收表、演示视频、提交材料 | 未开始 |
 
 `.eprj3` 是嘉立创 EDA 专业版的文件夹工程格式（JSON + 纯文本）。CLI 内置于客户端，通过 `lceda-pro` 命令打开工程、执行 JavaScript、调用扩展 API、导出网表/BOM、跑 DRC。
