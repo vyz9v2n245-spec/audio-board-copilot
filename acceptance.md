@@ -78,7 +78,8 @@
 
 - [x] GitHub Actions CI：Python 3.11/3.12/3.13 + pytest + selfcheck
 - [x] README 与验收表终稿（规则表、Agent 接入、演示脚本）
-- [x] 3–5 分钟演示脚本与分镜（`docs/demo.md`）
+- [x] 3–5 分钟演示脚本、口播稿与分镜（`docs/demo.md`）
+- [ ] 真实音频板 `.eprj3` 验证（待提供工程文件）
 - [ ] 实际录制演示视频
 - [ ] 推送到 GitHub 公开仓库
 - [ ] 赛事提交材料完整
