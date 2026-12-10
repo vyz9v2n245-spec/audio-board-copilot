@@ -20,6 +20,7 @@ from .model import (
     Eprj3Project,
     Pcb,
     PcbComponent,
+    PadInfo,
     PinInfo,
     SchematicComponent,
     SchematicPage,
@@ -180,6 +181,112 @@ def _transform(x: float, y: float, rotation: float, mirror: bool) -> tuple[float
 
 def _coord_key(x: float, y: float) -> tuple[float, float]:
     return round(x, COORD_DIGITS), round(y, COORD_DIGITS)
+
+
+def _arc_segments(
+    start: tuple[float, float],
+    end: tuple[float, float],
+    angle_deg: float,
+    steps: int = 8,
+) -> list[tuple[float, float, float, float]]:
+    """把一段圆弧近似成折线，供丝印与焊盘的相交检查使用。"""
+    chord = math.dist(start, end)
+    if chord == 0 or angle_deg == 0:
+        return []
+    radians = math.radians(abs(angle_deg))
+    if radians >= math.pi:
+        radius = chord / 2
+        offset = 0.0
+    else:
+        radius = chord / (2 * math.sin(radians / 2))
+        offset = radius * math.cos(radians / 2)
+    mid_x = (start[0] + end[0]) / 2
+    mid_y = (start[1] + end[1]) / 2
+    dx = end[0] - start[0]
+    dy = end[1] - start[1]
+    sign = 1 if angle_deg > 0 else -1
+    center_x = mid_x - dy / chord * offset * sign
+    center_y = mid_y + dx / chord * offset * sign
+    theta_start = math.atan2(start[1] - center_y, start[0] - center_x)
+
+    points = [start]
+    for step in range(1, steps):
+        theta = theta_start + math.radians(angle_deg) * step / steps
+        points.append(
+            (
+                center_x + radius * math.cos(theta),
+                center_y + radius * math.sin(theta),
+            )
+        )
+    points.append(end)
+    return [
+        (points[index][0], points[index][1], points[index + 1][0], points[index + 1][1])
+        for index in range(len(points) - 1)
+    ]
+
+
+def _silk_segments_from_path(path: Any) -> list[tuple[float, float, float, float]]:
+    """把封装 POLY.path 转成线段。
+
+    支持三种写法：
+    - `[x, y, "L", x2, y2, ...]` 折线；
+    - `[x, y, "ARC", angle, x2, y2]` 圆弧；
+    - `["CIRCLE", cx, cy, r]` 圆形标记。
+    """
+    if not isinstance(path, list) or not path:
+        return []
+    if path[0] == "CIRCLE" and len(path) >= 4:
+        center_x, center_y, radius = (
+            float(path[1]),
+            float(path[2]),
+            float(path[3]),
+        )
+        points = [
+            (
+                center_x + radius * math.cos(2 * math.pi * index / 16),
+                center_y + radius * math.sin(2 * math.pi * index / 16),
+            )
+            for index in range(16)
+        ]
+        return [
+            (
+                points[index][0],
+                points[index][1],
+                points[(index + 1) % 16][0],
+                points[(index + 1) % 16][1],
+            )
+            for index in range(16)
+        ]
+    if len(path) < 4 or not isinstance(path[0], (int, float)):
+        return []
+
+    segments: list[tuple[float, float, float, float]] = []
+    current = (float(path[0]), float(path[1]))
+    index = 2
+    while index < len(path):
+        token = path[index]
+        if token == "L":
+            index += 1
+            while (
+                index + 1 < len(path)
+                and isinstance(path[index], (int, float))
+                and isinstance(path[index + 1], (int, float))
+            ):
+                nxt = (float(path[index]), float(path[index + 1]))
+                segments.append((current[0], current[1], nxt[0], nxt[1]))
+                current = nxt
+                index += 2
+        elif token == "ARC":
+            if index + 3 >= len(path):
+                break
+            angle = float(path[index + 1])
+            nxt = (float(path[index + 2]), float(path[index + 3]))
+            segments.extend(_arc_segments(current, nxt, angle))
+            current = nxt
+            index += 4
+        else:
+            index += 1
+    return segments
 
 
 def _parse_schematic_page(
@@ -352,8 +459,15 @@ def _parse_pcb(path: Path, pcb_name: str, board: str | None = None) -> Pcb:
     records = _main_section(sections, "PCB")
     attrs = _attrs_by_parent(records)
     library = _meta_library(sections)
+    sections_by_uuid = {
+        str(section[0].body.get("uuid")): section
+        for section in sections
+        if section and section[0].type == "DOCHEAD"
+    }
 
     components: list[PcbComponent] = []
+    component_by_ref: dict[str, PcbComponent] = {}
+    component_footprints: dict[str, str] = {}
     component_id_to_ref: dict[str, str] = {}
     for record in records:
         if record.type != "COMPONENT" or not record.body:
@@ -393,6 +507,8 @@ def _parse_pcb(path: Path, pcb_name: str, board: str | None = None) -> Pcb:
                 pad_count=len(record.body.get("pinSwapInfo") or {}),
             )
         )
+        component_by_ref[str(ref)] = components[-1]
+        component_footprints[str(ref)] = str(footprint_uuid or "")
         component_id_to_ref[record.id] = str(ref)
 
     pad_nets: dict[str, dict[str, str]] = defaultdict(dict)
@@ -409,6 +525,95 @@ def _parse_pcb(path: Path, pcb_name: str, board: str | None = None) -> Pcb:
         net = record.body.get("padNet")
         if ref and net:
             pad_nets[ref][str(parts[2])] = str(net)
+
+    # 把封装文档里的 PAD / 丝印按器件位置/角度变换到板坐标
+    for ref, component in component_by_ref.items():
+        footprint_uuid = component_footprints.get(ref, "")
+        pads: list[PadInfo] = []
+        silk_segments: list[tuple[float, float, float, float]] = []
+        for record in sections_by_uuid.get(footprint_uuid, []):
+            if record.type == "POLY" and record.body.get("layerId") in (3, 4):
+                for x1, y1, x2, y2 in _silk_segments_from_path(record.body.get("path")):
+                    dx1, dy1 = _transform(x1, y1, component.rotation, False)
+                    dx2, dy2 = _transform(x2, y2, component.rotation, False)
+                    silk_segments.append(
+                        (
+                            component.x + dx1,
+                            component.y + dy1,
+                            component.x + dx2,
+                            component.y + dy2,
+                        )
+                    )
+            if record.type == "RECT" and record.body.get("layerId") in (3, 4):
+                corners = [
+                    (record.body.get("dotX1"), record.body.get("dotY1")),
+                    (record.body.get("dotX2"), record.body.get("dotY1")),
+                    (record.body.get("dotX2"), record.body.get("dotY2")),
+                    (record.body.get("dotX1"), record.body.get("dotY2")),
+                ]
+                transformed = []
+                for corner_x, corner_y in corners:
+                    dx, dy = _transform(
+                        float(corner_x or 0),
+                        float(corner_y or 0),
+                        component.rotation,
+                        False,
+                    )
+                    transformed.append((component.x + dx, component.y + dy))
+                for index in range(4):
+                    silk_segments.append(
+                        (
+                            transformed[index][0],
+                            transformed[index][1],
+                            transformed[(index + 1) % 4][0],
+                            transformed[(index + 1) % 4][1],
+                        )
+                    )
+            if record.type != "PAD" or not record.body:
+                continue
+            body = record.body
+            pad_shape = body.get("defaultPad") or {}
+            width_mil = float(pad_shape.get("width") or 0)
+            height_mil = float(pad_shape.get("height") or 0)
+            path_data = pad_shape.get("path")
+            if (width_mil <= 0 or height_mil <= 0) and isinstance(path_data, list):
+                numbers = [
+                    value for value in path_data if isinstance(value, (int, float))
+                ]
+                if len(numbers) >= 4:
+                    xs = numbers[0::2]
+                    ys = numbers[1::2]
+                    width_mil = max(xs) - min(xs)
+                    height_mil = max(ys) - min(ys)
+            radius = pad_shape.get("radius")
+            if (width_mil <= 0 or height_mil <= 0) and radius:
+                width_mil = float(radius) * 2
+                height_mil = float(radius) * 2
+            local_x = float(body.get("centerX") or 0)
+            local_y = float(body.get("centerY") or 0)
+            dx, dy = _transform(local_x, local_y, component.rotation, False)
+            hole = body.get("hole") or {}
+            through_hole = bool(
+                float(hole.get("width") or 0) > 0 or float(hole.get("height") or 0) > 0
+            )
+            number = str(body.get("num") or "")
+            pads.append(
+                PadInfo(
+                    number=number,
+                    x=round(component.x + dx, 3),
+                    y=round(component.y + dy, 3),
+                    width_mil=width_mil,
+                    height_mil=height_mil,
+                    net=pad_nets.get(ref, {}).get(number),
+                    layer_id=int(body.get("layerId") or 1),
+                    shape=pad_shape.get("padType"),
+                    through_hole=through_hole,
+                )
+            )
+        component.pads = pads
+        component.silk_segments = silk_segments
+        if pads:
+            component.pad_count = len(pads)
 
     tracks_by_net: Counter[str] = Counter()
     track_count = 0
@@ -453,6 +658,7 @@ def _parse_pcb(path: Path, pcb_name: str, board: str | None = None) -> Pcb:
     } | set(tracks_by_net)
 
     outline_mm: tuple[float, float] | None = None
+    outline_bbox_mil: tuple[float, float, float, float] | None = None
     for record in records:
         if record.type != "POLY" or not record.body:
             continue
@@ -460,11 +666,19 @@ def _parse_pcb(path: Path, pcb_name: str, board: str | None = None) -> Pcb:
             continue
         path_data = record.body.get("path")
         if isinstance(path_data, list) and path_data and path_data[0] == "R":
+            x = float(path_data[1])
+            y = float(path_data[2])
             width_mil = float(path_data[3])
             height_mil = float(path_data[4])
             outline_mm = (
                 round(width_mil / MIL_PER_MM, 2),
                 round(height_mil / MIL_PER_MM, 2),
+            )
+            outline_bbox_mil = (
+                min(x, x + width_mil),
+                min(y - height_mil, y),
+                max(x, x + width_mil),
+                max(y - height_mil, y),
             )
             break
 
@@ -486,6 +700,7 @@ def _parse_pcb(path: Path, pcb_name: str, board: str | None = None) -> Pcb:
                 round((max(xs) - min(xs)) / MIL_PER_MM, 2),
                 round((max(ys) - min(ys)) / MIL_PER_MM, 2),
             )
+            outline_bbox_mil = (min(xs), min(ys), max(xs), max(ys))
 
     return Pcb(
         name=pcb_name,
@@ -500,6 +715,7 @@ def _parse_pcb(path: Path, pcb_name: str, board: str | None = None) -> Pcb:
         via_count=via_count,
         net_count=len(all_nets),
         outline_mm=outline_mm,
+        outline_bbox_mil=outline_bbox_mil,
     )
 
 

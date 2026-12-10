@@ -1,7 +1,12 @@
 import copy
 from pathlib import Path
 
-from audioboard_copilot.eprj3 import PinInfo, SchematicComponent, load_eprj3
+from audioboard_copilot.eprj3 import (
+    PinInfo,
+    SchematicComponent,
+    TrackInfo,
+    load_eprj3,
+)
 from audioboard_copilot.rules import RuleStatus, run_project_rules
 
 FIXTURE = (
@@ -15,7 +20,7 @@ def _results(project):
 
 def test_project_rules_pass() -> None:
     results = run_project_rules(load_eprj3(FIXTURE))
-    assert len(results) == 18
+    assert len(results) == 24
     assert all(result.status is not RuleStatus.FAIL for result in results)
 
 
@@ -125,6 +130,12 @@ def test_multi_board_groups_are_compared() -> None:
         "P16",
         "P17",
         "P18",
+        "P19",
+        "P20",
+        "P21",
+        "P22",
+        "P23",
+        "P24",
     ):
         assert results[rule_id].status is RuleStatus.PASS
 
@@ -265,3 +276,60 @@ def test_track_too_narrow_fails_p18() -> None:
     project = copy.deepcopy(load_eprj3(FIXTURE))
     project.pcbs[0].tracks[0].width_mil = 3.0
     assert _results(project)["P18"].status is RuleStatus.FAIL
+
+
+def test_pad_too_small_fails_p19() -> None:
+    project = copy.deepcopy(load_eprj3(FIXTURE))
+    u1 = next(component for component in project.pcbs[0].components if component.ref == "U1")
+    u1.pads[0].width_mil = 1.0
+    assert _results(project)["P19"].status is RuleStatus.FAIL
+
+
+def test_pad_too_close_to_edge_fails_p20() -> None:
+    project = copy.deepcopy(load_eprj3(FIXTURE))
+    pcb = project.pcbs[0]
+    min_x, _min_y, _max_x, _max_y = pcb.outline_bbox_mil
+    u1 = next(component for component in pcb.components if component.ref == "U1")
+    u1.pads[0].x = min_x + 1
+    assert _results(project)["P20"].status is RuleStatus.FAIL
+
+
+def test_silk_over_pad_fails_p21() -> None:
+    project = copy.deepcopy(load_eprj3(FIXTURE))
+    u1 = next(component for component in project.pcbs[0].components if component.ref == "U1")
+    pad = u1.pads[0]
+    u1.silk_segments = [(pad.x - 500, pad.y, pad.x + 500, pad.y)]
+    assert _results(project)["P21"].status is RuleStatus.FAIL
+
+
+def test_differential_length_mismatch_fails_p22() -> None:
+    project = copy.deepcopy(load_eprj3(FIXTURE))
+    project.pcbs[0].tracks.extend(
+        [
+            TrackInfo("USB_DP", 1, 10.0, 0.0, 0.0, 1000.0, 0.0),
+            TrackInfo("USB_DN", 1, 10.0, 0.0, 0.0, 2000.0, 0.0),
+        ]
+    )
+    assert _results(project)["P22"].status is RuleStatus.FAIL
+
+
+def test_via_too_close_to_pad_fails_p23() -> None:
+    project = copy.deepcopy(load_eprj3(FIXTURE))
+    pcb = project.pcbs[0]
+    u1 = next(component for component in pcb.components if component.ref == "U1")
+    pad = next(pad for pad in u1.pads if pad.net)
+    via = pcb.vias[0]
+    via.x = pad.x
+    via.y = pad.y
+    via.net = "OTHER_NET"
+    assert _results(project)["P23"].status is RuleStatus.FAIL
+
+
+def test_component_bridging_analog_digital_ground_fails_p24() -> None:
+    project = copy.deepcopy(load_eprj3(FIXTURE))
+    page = project.pages[0]
+    r5 = next(component for component in page.components if component.ref == "R5")
+    other_pin = next(pin for pin in r5.pins if pin.net != "GND")
+    other_pin.net = "AGND"
+    page.nets["AGND"] = ["R5.1 1"]
+    assert _results(project)["P24"].status is RuleStatus.FAIL

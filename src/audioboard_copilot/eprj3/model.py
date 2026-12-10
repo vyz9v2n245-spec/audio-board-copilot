@@ -42,6 +42,19 @@ class SchematicPage:
 
 
 @dataclass
+class PadInfo:
+    number: str
+    x: float
+    y: float
+    width_mil: float
+    height_mil: float
+    net: str | None = None
+    layer_id: int = 1
+    shape: str | None = None
+    through_hole: bool = False
+
+
+@dataclass
 class PcbComponent:
     ref: str
     name: str | None
@@ -51,6 +64,10 @@ class PcbComponent:
     rotation: float
     layer: str
     pad_count: int = 0
+    pads: list[PadInfo] = field(default_factory=list)
+    silk_segments: list[tuple[float, float, float, float]] = field(
+        default_factory=list
+    )
 
 
 @dataclass
@@ -87,6 +104,7 @@ class Pcb:
     via_count: int = 0
     net_count: int = 0
     outline_mm: tuple[float, float] | None = None
+    outline_bbox_mil: tuple[float, float, float, float] | None = None
 
 
 @dataclass

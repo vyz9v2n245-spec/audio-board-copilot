@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import math
 import re
 from collections import Counter
 
@@ -46,6 +47,77 @@ def _is_ic(ref: str) -> bool:
 
 def _is_capacitor(ref: str) -> bool:
     return ref.strip().upper().startswith("C")
+
+
+def _rotate_point(x: float, y: float, angle: float) -> tuple[float, float]:
+    radians = math.radians(angle)
+    cos_v = math.cos(radians)
+    sin_v = math.sin(radians)
+    return x * cos_v - y * sin_v, x * sin_v + y * cos_v
+
+
+def _pad_polygon(pad, component_rotation: float, shrink_mil: float = 2.0):
+    half_w = max(0.0, pad.width_mil / 2 - shrink_mil)
+    half_h = max(0.0, pad.height_mil / 2 - shrink_mil)
+    points = [(-half_w, -half_h), (half_w, -half_h), (half_w, half_h), (-half_w, half_h)]
+    polygon = []
+    for x, y in points:
+        rotated_x, rotated_y = _rotate_point(x, y, component_rotation)
+        polygon.append((pad.x + rotated_x, pad.y + rotated_y))
+    return polygon
+
+
+def _point_to_pad_distance(point, pad, component_rotation: float) -> float:
+    """点到旋转矩形焊盘的距离（点在焊盘内时为 0）。"""
+    local_x, local_y = _rotate_point(
+        point[0] - pad.x, point[1] - pad.y, -component_rotation
+    )
+    dx = max(abs(local_x) - pad.width_mil / 2, 0.0)
+    dy = max(abs(local_y) - pad.height_mil / 2, 0.0)
+    return math.hypot(dx, dy)
+
+
+def _orientation(a, b, c) -> float:
+    return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+
+
+def _segments_intersect(p1, p2, p3, p4) -> bool:
+    d1 = _orientation(p3, p4, p1)
+    d2 = _orientation(p3, p4, p2)
+    d3 = _orientation(p1, p2, p3)
+    d4 = _orientation(p1, p2, p4)
+    return (
+        (d1 > 0 and d2 < 0 or d1 < 0 and d2 > 0)
+        and (d3 > 0 and d4 < 0 or d3 < 0 and d4 > 0)
+    )
+
+
+def _point_in_polygon(point, polygon) -> bool:
+    x, y = point
+    inside = False
+    count = len(polygon)
+    for index in range(count):
+        x1, y1 = polygon[index]
+        x2, y2 = polygon[(index + 1) % count]
+        if (y1 > y) != (y2 > y):
+            cross_x = (x2 - x1) * (y - y1) / (y2 - y1) + x1
+            if x < cross_x:
+                inside = not inside
+    return inside
+
+
+def _segment_hits_polygon(segment, polygon) -> bool:
+    p1 = (segment[0], segment[1])
+    p2 = (segment[2], segment[3])
+    if _point_in_polygon(p1, polygon) or _point_in_polygon(p2, polygon):
+        return True
+    count = len(polygon)
+    for index in range(count):
+        if _segments_intersect(
+            p1, p2, polygon[index], polygon[(index + 1) % count]
+        ):
+            return True
+    return False
 
 
 def _board_groups(project: Eprj3Project) -> dict[str, tuple[list, list]]:
@@ -853,6 +925,319 @@ def rule_p18_track_width(project: Eprj3Project) -> RuleResult:
     )
 
 
+def rule_p19_pad_size(project: Eprj3Project) -> RuleResult:
+    issues: list[str] = []
+    checked = 0
+    for pcb in project.pcbs:
+        for component in pcb.components:
+            for pad in component.pads:
+                checked += 1
+                width_mm = pad.width_mil / MIL_PER_MM
+                height_mm = pad.height_mil / MIL_PER_MM
+                if width_mm <= 0 or height_mm <= 0:
+                    issues.append(f"{component.ref}.{pad.number}: 焊盘尺寸缺失")
+                elif width_mm < 0.2 or height_mm < 0.2:
+                    issues.append(
+                        f"{component.ref}.{pad.number}: 焊盘 "
+                        f"{width_mm:.3f} × {height_mm:.3f} mm 小于 0.2 mm"
+                    )
+
+    if not checked:
+        return RuleResult(
+            rule_id="P19",
+            title="焊盘尺寸 DFM",
+            status=RuleStatus.UNKNOWN,
+            message="没有解析到放置后的焊盘几何",
+        )
+    if issues:
+        return RuleResult(
+            rule_id="P19",
+            title="焊盘尺寸 DFM",
+            status=RuleStatus.FAIL,
+            message=f"发现 {len(issues)} 个焊盘尺寸不足",
+            evidence=tuple(issues),
+        )
+    return RuleResult(
+        rule_id="P19",
+        title="焊盘尺寸 DFM",
+        status=RuleStatus.PASS,
+        message=f"{checked} 个焊盘的宽高均不小于 0.2 mm",
+    )
+
+
+def rule_p20_board_edge_clearance(project: Eprj3Project) -> RuleResult:
+    issues: list[str] = []
+    checked = 0
+    checked_pcbs = 0
+    for pcb in project.pcbs:
+        if not pcb.outline_bbox_mil:
+            continue
+        checked_pcbs += 1
+        min_x, min_y, max_x, max_y = pcb.outline_bbox_mil
+        for component in pcb.components:
+            if component.ref.upper().startswith("J"):
+                continue  # 连接器允许贴边
+            for pad in component.pads:
+                checked += 1
+                angle = math.radians(component.rotation)
+                half_w = pad.width_mil / 2
+                half_h = pad.height_mil / 2
+                extent_x = abs(half_w * math.cos(angle)) + abs(
+                    half_h * math.sin(angle)
+                )
+                extent_y = abs(half_w * math.sin(angle)) + abs(
+                    half_h * math.cos(angle)
+                )
+                clearance_mil = min(
+                    pad.x - extent_x - min_x,
+                    max_x - pad.x - extent_x,
+                    pad.y - extent_y - min_y,
+                    max_y - pad.y - extent_y,
+                )
+                clearance_mm = clearance_mil / MIL_PER_MM
+                if clearance_mm < 0.2:
+                    issues.append(
+                        f"{pcb.name}: {component.ref}.{pad.number} 距板边 "
+                        f"{clearance_mm:.3f} mm < 0.2 mm"
+                    )
+
+    if not checked_pcbs:
+        return RuleResult(
+            rule_id="P20",
+            title="器件距板边",
+            status=RuleStatus.UNKNOWN,
+            message="PCB 没有板框，无法检查距板边",
+        )
+    if not checked:
+        return RuleResult(
+            rule_id="P20",
+            title="器件距板边",
+            status=RuleStatus.UNKNOWN,
+            message="没有解析到非连接器焊盘",
+        )
+    if issues:
+        return RuleResult(
+            rule_id="P20",
+            title="器件距板边",
+            status=RuleStatus.FAIL,
+            message=f"发现 {len(issues)} 个焊盘距板边不足 0.2 mm",
+            evidence=tuple(issues),
+        )
+    return RuleResult(
+        rule_id="P20",
+        title="器件距板边",
+        status=RuleStatus.PASS,
+        message=f"{checked} 个非连接器焊盘距板边不小于 0.2 mm",
+    )
+
+
+def rule_p21_silk_over_pad(project: Eprj3Project) -> RuleResult:
+    issues: list[str] = []
+    checked = 0
+    for pcb in project.pcbs:
+        for component in pcb.components:
+            for segment in component.silk_segments:
+                checked += 1
+                for other in pcb.components:
+                    hit = False
+                    for pad in other.pads:
+                        polygon = _pad_polygon(pad, other.rotation)
+                        if _segment_hits_polygon(segment, polygon):
+                            issues.append(
+                                f"{pcb.name}: {component.ref} 丝印压到 "
+                                f"{other.ref}.{pad.number}"
+                            )
+                            hit = True
+                            break
+                    if hit:
+                        break
+
+    if not checked:
+        return RuleResult(
+            rule_id="P21",
+            title="丝印压焊盘",
+            status=RuleStatus.UNKNOWN,
+            message="没有解析到封装丝印几何",
+        )
+    if issues:
+        return RuleResult(
+            rule_id="P21",
+            title="丝印压焊盘",
+            status=RuleStatus.FAIL,
+            message=f"发现 {len(issues)} 处丝印与焊盘重叠",
+            evidence=tuple(issues),
+        )
+    return RuleResult(
+        rule_id="P21",
+        title="丝印压焊盘",
+        status=RuleStatus.PASS,
+        message=f"检查 {checked} 段丝印，未发现压焊盘",
+    )
+
+
+def _diff_pair_key(net: str) -> str | None:
+    upper = net.upper()
+    if "DNP" in upper:
+        return None
+    for token in ("DP", "D+", "DN", "D-"):
+        if token in upper:
+            return upper.replace(token, "D?")
+    return None
+
+
+def rule_p22_differential_length(project: Eprj3Project) -> RuleResult:
+    lengths: dict[str, float] = {}
+    for pcb in project.pcbs:
+        for track in pcb.tracks:
+            if not track.net:
+                continue
+            length = math.hypot(
+                track.end_x - track.start_x, track.end_y - track.start_y
+            )
+            lengths[track.net] = lengths.get(track.net, 0.0) + length
+
+    pairs: dict[str, list[str]] = {}
+    for net in lengths:
+        key = _diff_pair_key(net)
+        if key:
+            pairs.setdefault(key, []).append(net)
+
+    issues: list[str] = []
+    checked = 0
+    for nets in pairs.values():
+        if len(nets) < 2:
+            continue
+        checked += 1
+        values = [lengths[net] / MIL_PER_MM for net in nets]
+        delta = max(values) - min(values)
+        if delta > 5.0:
+            issues.append(
+                f"{', '.join(sorted(nets))}: 长度差 {delta:.2f} mm > 5 mm"
+            )
+
+    if not checked:
+        return RuleResult(
+            rule_id="P22",
+            title="差分对等长",
+            status=RuleStatus.PASS,
+            message="未发现已布线的差分对，跳过检查",
+        )
+    if issues:
+        return RuleResult(
+            rule_id="P22",
+            title="差分对等长",
+            status=RuleStatus.FAIL,
+            message=f"发现 {len(issues)} 组差分对长度差超限",
+            evidence=tuple(issues),
+        )
+    return RuleResult(
+        rule_id="P22",
+        title="差分对等长",
+        status=RuleStatus.PASS,
+        message=f"{checked} 组差分对长度差不超过 5 mm",
+    )
+
+
+def rule_p23_via_pad_clearance(project: Eprj3Project) -> RuleResult:
+    issues: list[str] = []
+    checked = 0
+    for pcb in project.pcbs:
+        for via in pcb.vias:
+            for component in pcb.components:
+                for pad in component.pads:
+                    # 同网络的过孔与焊盘通常由走线直接相连，不做间距约束
+                    if via.net and pad.net and via.net.upper() == pad.net.upper():
+                        continue
+                    checked += 1
+                    distance = _point_to_pad_distance(
+                        (via.x, via.y), pad, component.rotation
+                    )
+                    clearance = (
+                        distance - via.diameter_mil / 2
+                    ) / MIL_PER_MM
+                    if clearance < 0.1:
+                        issues.append(
+                            f"{pcb.name}: 过孔与 {component.ref}.{pad.number} "
+                            f"间距 {clearance:.3f} mm < 0.1 mm"
+                        )
+
+    if not checked:
+        return RuleResult(
+            rule_id="P23",
+            title="过孔到焊盘间距",
+            status=RuleStatus.UNKNOWN,
+            message="没有过孔或焊盘几何",
+        )
+    if issues:
+        return RuleResult(
+            rule_id="P23",
+            title="过孔到焊盘间距",
+            status=RuleStatus.FAIL,
+            message=f"发现 {len(issues)} 处过孔与焊盘间距不足",
+            evidence=tuple(issues[:20]),
+        )
+    return RuleResult(
+        rule_id="P23",
+        title="过孔到焊盘间距",
+        status=RuleStatus.PASS,
+        message=f"{checked} 组不同网络过孔/焊盘间距均不小于 0.1 mm",
+    )
+
+
+ANALOG_GROUND_PREFIX = "AGND"
+DIGITAL_GROUND_NETS = {"GND", "DGND", "VSS", "0V"}
+
+
+def rule_p24_ground_separation(project: Eprj3Project) -> RuleResult:
+    issues: list[str] = []
+    checked = 0
+    for page in project.pages:
+        analog = {
+            net for net in page.nets if net.upper().startswith(ANALOG_GROUND_PREFIX)
+        }
+        digital = {
+            net
+            for net in page.nets
+            if net.upper() in DIGITAL_GROUND_NETS
+            or net.upper().startswith("DGND")
+        }
+        if not analog or not digital:
+            continue
+        checked += 1
+        for component in page.components:
+            nets = {pin.net for pin in component.pins if pin.net}
+            if nets & analog and nets & digital:
+                name = component.name.upper()
+                if any(
+                    token in name
+                    for token in ("NETTIE", "NET TIE", "0R", "BEAD", "磁珠")
+                ):
+                    continue
+                issues.append(f"{component.ref} 同时连接模拟地与数字地")
+
+    if not checked:
+        return RuleResult(
+            rule_id="P24",
+            title="模拟/数字地隔离",
+            status=RuleStatus.PASS,
+            message="工程未区分模拟地/数字地，跳过检查",
+        )
+    if issues:
+        return RuleResult(
+            rule_id="P24",
+            title="模拟/数字地隔离",
+            status=RuleStatus.FAIL,
+            message=f"发现 {len(issues)} 个器件跨接模拟地与数字地",
+            evidence=tuple(issues),
+        )
+    return RuleResult(
+        rule_id="P24",
+        title="模拟/数字地隔离",
+        status=RuleStatus.PASS,
+        message=f"{checked} 块板的模拟地与数字地未通过普通器件直接短接",
+    )
+
+
 PROJECT_RULES = [
     rule_p01_bom_completeness,
     rule_p02_decoupling,
@@ -872,6 +1257,12 @@ PROJECT_RULES = [
     rule_p16_ground_net,
     rule_p17_project_integrity,
     rule_p18_track_width,
+    rule_p19_pad_size,
+    rule_p20_board_edge_clearance,
+    rule_p21_silk_over_pad,
+    rule_p22_differential_length,
+    rule_p23_via_pad_clearance,
+    rule_p24_ground_separation,
 ]
 
 

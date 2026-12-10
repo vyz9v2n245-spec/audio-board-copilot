@@ -63,3 +63,17 @@ def test_pcb_summary() -> None:
     assert pcb.pad_nets["U1"]["8"] == "BAT_P"
     assert pcb.pad_nets["U1"]["2"] == "NET_TRIG"
     assert pcb.pad_nets["U1"]["1"] == "GND"
+
+
+def test_pcb_pad_and_silk_geometry() -> None:
+    pcb = load_eprj3(FIXTURE).pcbs[0]
+    components = {component.ref: component for component in pcb.components}
+    u1 = components["U1"]
+    assert len(u1.pads) == 8
+    pad1 = next(pad for pad in u1.pads if pad.number == "1")
+    assert pad1.net == "GND"
+    assert pad1.width_mil > 0 and pad1.height_mil > 0
+    assert u1.silk_segments
+    assert sum(len(component.pads) for component in pcb.components) == 63
+    assert sum(len(component.silk_segments) for component in pcb.components) == 295
+    assert pcb.outline_bbox_mil is not None
