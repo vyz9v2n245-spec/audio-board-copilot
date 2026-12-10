@@ -237,3 +237,90 @@ def run_drc(project_index: Path, timeout: int = 240) -> DrcResult:
         passed=bool(value.get("passed")),
         details=list(value.get("details") or []),
     )
+
+
+DRC_ALL_CODE = r"""
+let boards = [];
+for (let attempt = 0; attempt < 10; attempt += 1) {
+  try {
+    await eda.dmt_Project.waitForReady();
+  } catch (e) {
+    // 工程树可能仍在初始化，继续重试
+  }
+  boards = await eda.dmt_Board.getAllBoardsInfo();
+  if (boards && boards.length) break;
+  await new Promise((resolve) =>
+    eda.sys_Timer.setTimeoutTimer("drc-all-wait-" + attempt + "-" + Math.random(), 1000, resolve)
+  );
+}
+if (!boards || !boards.length) {
+  return { error: "工程内没有板子（工程树未就绪或工程为空）" };
+}
+const results = [];
+for (const board of boards) {
+  if (!board.pcb || !board.pcb.uuid) {
+    results.push({
+      board: board.name,
+      pcb: "",
+      passed: false,
+      details: ["板子没有关联 PCB"],
+    });
+    continue;
+  }
+  try {
+    const tabId = await eda.dmt_EditorControl.openDocument(board.pcb.uuid);
+    const ready = await eda.dmt_EditorControl.waitForDocumentReady(tabId);
+    if (!ready) {
+      results.push({
+        board: board.name,
+        pcb: board.pcb.name,
+        passed: false,
+        details: ["PCB 文档未就绪"],
+      });
+      continue;
+    }
+    const details = await eda.pcb_Drc.check(true, false, true);
+    const passed = await eda.pcb_Drc.check(true, false, false);
+    results.push({
+      board: board.name,
+      pcb: board.pcb.name,
+      passed: !!passed,
+      details: details || [],
+    });
+  } catch (e) {
+    results.push({
+      board: board.name,
+      pcb: board.pcb.name,
+      passed: false,
+      details: [String(e)],
+    });
+  }
+}
+return { results };
+"""
+
+
+def run_drc_all(project_index: Path, timeout: int = 360) -> list[DrcResult]:
+    session_id = open_project(project_index)
+    try:
+        value = invoke(session_id, DRC_ALL_CODE, timeout=timeout)
+    finally:
+        close_session(session_id)
+
+    if not isinstance(value, dict):
+        raise EdaCliError(f"DRC 返回结构异常: {value}")
+    if value.get("error"):
+        raise EdaCliError(str(value["error"]))
+    raw_results = value.get("results")
+    if not isinstance(raw_results, list):
+        raise EdaCliError(f"DRC 结果结构异常: {value}")
+    return [
+        DrcResult(
+            board=str(item.get("board") or ""),
+            pcb=str(item.get("pcb") or ""),
+            passed=bool(item.get("passed")),
+            details=list(item.get("details") or []),
+        )
+        for item in raw_results
+        if isinstance(item, dict)
+    ]

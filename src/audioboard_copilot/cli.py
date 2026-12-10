@@ -12,13 +12,14 @@ import click
 from . import __version__
 from .bom import build_bom
 from .diff import diff_specs, render_diff_text
-from .eda import EdaCliError, doctor, run_drc
+from .eda import EdaCliError, doctor, run_drc, run_drc_all
 from .eprj3 import Eprj3Error, diff_projects, load_eprj3
 from .report import (
     render_bom_csv,
     render_bom_markdown,
     render_check,
     render_drc,
+    render_drc_batch,
     render_inspect,
     render_project,
     render_project_check,
@@ -244,11 +245,40 @@ def project_diff_cmd(
 
 @main.command(name="drc")
 @click.argument("project_path", type=PROJECT_ARG)
+@click.option("--all-boards", is_flag=True, help="检查工程内全部板子")
 @click.option("--json", "as_json", is_flag=True, help="以 JSON 输出")
 @OUT_OPTION
-def drc_cmd(project_path: Path, as_json: bool, out: Path | None) -> None:
+def drc_cmd(
+    project_path: Path, all_boards: bool, as_json: bool, out: Path | None
+) -> None:
     """调用嘉立创 EDA CLI 打开工程并运行 DRC；存在违规时退出码为 1。"""
     project = _load_project(project_path)
+    if all_boards:
+        try:
+            results = run_drc_all(project.index_file)
+        except EdaCliError as exc:
+            raise click.ClickException(str(exc)) from exc
+        if as_json:
+            payload = {
+                "project": project.name,
+                "results": [
+                    {
+                        "board": result.board,
+                        "pcb": result.pcb,
+                        "passed": result.passed,
+                        "details": result.details,
+                    }
+                    for result in results
+                ],
+            }
+            text = json.dumps(payload, ensure_ascii=False, indent=2)
+        else:
+            text = render_drc_batch(project.name, results)
+        _emit(text, out)
+        if any(not result.passed for result in results):
+            raise click.exceptions.Exit(1)
+        return
+
     try:
         result = run_drc(project.index_file)
     except EdaCliError as exc:

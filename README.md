@@ -16,7 +16,7 @@
 - 8 条 spec 级规则，输出 PASS / FAIL / UNKNOWN 与可追溯依据
 - `inspect` / `check` / `diff` 三个命令
 - 3 个场景案例 + 1 个故意失败案例
-- 53 个测试（+1 个需本机 EDA 的集成测试）
+- 55 个测试（+1 个需本机 EDA 的集成测试）
 - `.eprj3` 解析器：工程索引、器件/BOM、引脚网络、PCB 概况
 - 多板/多页：按板分组核对原理图与 PCB
 - 工程级规则 13 条：BOM、去耦、单引脚网络、原理图/PCB 一致性、板框、电源短路、焊盘数、电源脚悬空、布线完整性、USB 差分、连接器地、I2S 总线
@@ -80,7 +80,7 @@ python -m audioboard_copilot selfcheck --fixtures fixtures
 | `check-project` | 对 `.eprj3` 工程跑工程级规则，输出 PASS/FAIL/UNKNOWN | 存在 FAIL 时退出码为 1 |
 | `bom` | 从 `.eprj3` 汇总 BOM，输出 CSV / Markdown | 工程非法时报错退出 |
 | `project-diff` | 比较两份 `.eprj3` 工程的器件、网络与 PCB 统计 | 工程非法时报错退出 |
-| `drc` | 调用嘉立创 EDA CLI 打开工程并跑 DRC | 存在违规时退出码为 1 |
+| `drc` | 调用嘉立创 EDA CLI 打开工程并跑 DRC，可选 `--all-boards` | 存在违规时退出码为 1 |
 | `eda-doctor` | 检查本机 EDA CLI 与编辑器连接状态 | CLI 不可用时退出 |
 | `selfcheck` | 一条命令跑完 spec、工程、BOM、差异自检 | 有失败时退出码为 1 |
 
@@ -190,6 +190,7 @@ abcopilot check-project fixtures/eprj3/555呼吸灯板 --json
 ```powershell
 abcopilot eda-doctor
 abcopilot drc fixtures/eprj3/555呼吸灯板
+abcopilot drc fixtures/eprj3/555呼吸灯板 --all-boards
 abcopilot drc fixtures/eprj3/555呼吸灯板 --json
 ```
 
@@ -251,7 +252,7 @@ abcopilot project-diff 旧工程目录 新工程目录 --json
 | P12 | 连接器地引脚 | 连接器的 GND/EH/SHIELD 引脚必须接到地网络 |
 | P13 | I2S 总线完整性 | 拆分后的 I2S 网络必须同时有时钟和数据 |
 
-P02 只核对“同一网络内是否有电容到 GND”，不分析磁珠/电感分隔后的去耦拓扑；P13 在工程只有一个 I2S 总线占位网络时跳过；`drc` 目前只检查工程的第一块板。
+P02 只核对“同一网络内是否有电容到 GND”，不分析磁珠/电感分隔后的去耦拓扑；P13 在工程只有一个 I2S 总线占位网络时跳过。
 
 ## spec 写法
 
@@ -317,7 +318,7 @@ audio-board-copilot/
 ├─ fixtures/
 │  ├─ specs/              # 3 个场景案例 + 1 个故意失败案例
 │  └─ eprj3/555呼吸灯板/  # 自制的 EDA CLI 练习工程
-└─ tests/                 # 53 个测试 + 1 个集成测试
+└─ tests/                 # 55 个测试 + 1 个集成测试
 ```
 
 ## 可复现设计

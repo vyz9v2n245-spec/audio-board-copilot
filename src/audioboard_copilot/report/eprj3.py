@@ -160,6 +160,27 @@ def render_drc(project_name: str, result: DrcResult) -> str:
     return "\n".join(lines)
 
 
+def render_drc_batch(project_name: str, results: list[DrcResult]) -> str:
+    lines = [f"# DRC 检查：{project_name}", ""]
+    for result in results:
+        status = "PASS" if result.passed else "FAIL"
+        lines += [
+            f"## {result.board or '-'} / {result.pcb or '-'}",
+            "",
+            f"- 结果：{status}",
+            f"- 违规项：{len(result.details)}",
+        ]
+        if result.details:
+            lines.append("")
+            for item in result.details:
+                if isinstance(item, str):
+                    lines.append(f"- {item}")
+                else:
+                    lines.append(f"- `{json.dumps(item, ensure_ascii=False)}`")
+        lines.append("")
+    return "\n".join(lines).rstrip()
+
+
 def _outline_text(outline: tuple[float, float] | None) -> str:
     if not outline:
         return "-"

@@ -9,6 +9,7 @@ from .cli import (
     open_project,
     require_executable,
     run_drc,
+    run_drc_all,
 )
 
 __all__ = [
@@ -20,4 +21,5 @@ __all__ = [
     "open_project",
     "require_executable",
     "run_drc",
+    "run_drc_all",
 ]

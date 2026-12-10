@@ -3,6 +3,7 @@
 from .bom import render_bom_csv, render_bom_markdown
 from .eprj3 import (
     render_drc,
+    render_drc_batch,
     render_project,
     render_project_check,
     render_project_diff,
@@ -15,6 +16,7 @@ __all__ = [
     "render_bom_markdown",
     "render_check",
     "render_drc",
+    "render_drc_batch",
     "render_inspect",
     "render_project",
     "render_project_check",

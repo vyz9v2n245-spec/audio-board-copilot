@@ -45,6 +45,29 @@ def test_run_drc_error_closes_session(monkeypatch) -> None:
     assert closed == ["session-1"]
 
 
+def test_run_drc_all(monkeypatch) -> None:
+    closed: list[str] = []
+    monkeypatch.setattr(eda_cli, "open_project", lambda path: "session-1")
+    monkeypatch.setattr(
+        eda_cli,
+        "invoke",
+        lambda session, code, timeout=360: {
+            "results": [
+                {"board": "B1", "pcb": "P1", "passed": True, "details": []},
+                {"board": "B2", "pcb": "P2", "passed": False, "details": ["clearance"]},
+            ]
+        },
+    )
+    monkeypatch.setattr(eda_cli, "close_session", lambda session: closed.append(session))
+
+    results = eda_cli.run_drc_all(Path("dummy.eprj3"))
+    assert len(results) == 2
+    assert results[0].passed is True
+    assert results[1].passed is False
+    assert results[1].details == ["clearance"]
+    assert closed == ["session-1"]
+
+
 def test_drc_cli_pass(monkeypatch) -> None:
     monkeypatch.setattr(
         cli_module,
@@ -65,6 +88,22 @@ def test_drc_cli_fail(monkeypatch) -> None:
     result = CliRunner().invoke(main, ["drc", str(PROJECT_DIR)])
     assert result.exit_code == 1
     assert "FAIL" in result.output
+    assert "clearance" in result.output
+
+
+def test_drc_cli_all_boards_fail(monkeypatch) -> None:
+    monkeypatch.setattr(
+        cli_module,
+        "run_drc_all",
+        lambda path: [
+            eda_cli.DrcResult("B1", "P1", True, []),
+            eda_cli.DrcResult("B2", "P2", False, ["clearance"]),
+        ],
+    )
+    result = CliRunner().invoke(main, ["drc", str(PROJECT_DIR), "--all-boards"])
+    assert result.exit_code == 1
+    assert "B1" in result.output
+    assert "B2" in result.output
     assert "clearance" in result.output
 
 
