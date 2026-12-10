@@ -20,7 +20,7 @@
 - [x] 8 条 spec 级规则，PASS/FAIL/UNKNOWN + 依据
 - [x] `inspect`、`check`、`diff` 三个命令
 - [x] 3 个场景案例 + 1 个故意失败案例
-- [x] 自动化测试通过（83 个默认运行 + 1 个 EDA 集成测试）
+- [x] 自动化测试通过（96 个默认运行 + 1 个 EDA 集成测试）
 - [ ] 推送到 GitHub 公开仓库
 - [x] 安装嘉立创 EDA 专业版 4.1.126（满足 4.1.70+）
 - [x] 跑通官方练习：锂电池 + Type-C 充电的 555 呼吸灯板
@@ -68,10 +68,16 @@
 - [x] I2S 布线与等长：I2S 网络必须布线，长度差 ≤20 mm
 - [x] 模拟/数字区域隔离：数字走线不得穿越模拟区
 - [x] 有源晶振豁免：带电源脚的晶振不再要求负载电容
+- [x] 修复建议：每条 FAIL 输出可执行建议与证据，不自动改工程
+- [x] HTML 报告：`check-project --format html` 自包含报告
+- [x] Agent 接入：最小 MCP stdio 服务（`mcp` 命令）+ Agent Skill 说明
+- [x] 演示脚本：`docs/demo.md`（分镜、命令、FAIL/PASS 复现）
 
 ## 阶段 3 验收（进行中）
 
 - [x] GitHub Actions CI：Python 3.11/3.12/3.13 + pytest + selfcheck
-- [ ] README 与验收表终稿
-- [ ] 3–5 分钟演示视频
+- [x] README 与验收表终稿（规则表、Agent 接入、演示脚本）
+- [x] 3–5 分钟演示脚本与分镜（`docs/demo.md`）
+- [ ] 实际录制演示视频
+- [ ] 推送到 GitHub 公开仓库
 - [ ] 赛事提交材料完整

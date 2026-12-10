@@ -1,0 +1,119 @@
+# 演示脚本与真实音频板验证
+
+目标：3–5 分钟讲清楚“问题 → 工具 → 证据 → 修复 → 复验 → 边界”。
+
+## 视频分镜
+
+| 时间 | 画面 | 说什么 |
+|---|---|---|
+| 0:00–0:25 | 标题 + 一块改版音频板 | 改主控/换 codec 后，电源、地、去耦、I2S 容易漏检查，打样返工成本高 |
+| 0:25–1:10 | `project --json` | 工具直接读 `.eprj3`：17 器件、11 网络、172 段走线、15 过孔，不靠截图和手工数 |
+| 1:10–2:10 | `check-project` 全 PASS | 30 条规则：BOM、去耦、AGND/DGND、I2S、焊盘/丝印/过孔 DFM、音频 A01–A06 |
+| 2:10–2:50 | 制造一个 P18 FAIL | 把一段 `NET_OUT` 走线改到 3 mil，重新检查；展示 FAIL 证据和“修复建议” |
+| 2:50–3:20 | 改回 10 mil，复跑 PASS；`drc` | 规则检查 + 真实 DRC 双重确认；退出码可直接进 CI |
+| 3:20–3:50 | HTML 报告 + MCP 调用 | 同一份结果给人和 Agent 看：HTML 演示，MCP 给 Agent 调用 |
+| 3:50–4:20 | 限制 | 不计算 SNR/THD，不替代仿真和实测；真实音频板验证方法 |
+
+## 演示命令
+
+```powershell
+$env:PYTHONPATH = "src"
+
+# 1. 工程解析
+python -m audioboard_copilot project fixtures/eprj3/555呼吸灯板 --json
+
+# 2. 正常检查
+python -m audioboard_copilot check-project fixtures/eprj3/555呼吸灯板
+
+# 3. 生成 HTML 报告
+python -m audioboard_copilot check-project fixtures/eprj3/555呼吸灯板 `
+  --format html --out "$env:TEMP\555_pass.html"
+```
+
+## 制造一个可复现的 FAIL
+
+复制 fixture，把一条 `NET_OUT` 走线改窄到 3 mil：
+
+```powershell
+$demo = "$env:TEMP\555_demo"
+Remove-Item -Recurse -Force $demo -ErrorAction SilentlyContinue
+Copy-Item -Recurse fixtures/eprj3/555呼吸灯板 $demo
+
+@'
+import json
+import sys
+from pathlib import Path
+
+pcb = next(Path(sys.argv[1]).glob("pcb/*.epcb2"))
+lines = pcb.read_text(encoding="utf-8").splitlines()
+out = []
+for line in lines:
+    if '"type":"LINE"' in line and '"netName":"NET_OUT"' in line and '"width":10' in line:
+        head, rest = line.split("||", 1)
+        body = rest[:-1] if rest.endswith("|") else rest
+        data = json.loads(body)
+        data["width"] = 3
+        line = head + "||" + json.dumps(
+            data, ensure_ascii=False, separators=(",", ":")
+        ) + "|"
+    out.append(line)
+pcb.write_text("\n".join(out) + "\n", encoding="utf-8")
+'@ | python - $demo
+
+python -m audioboard_copilot check-project $demo
+```
+
+预期：退出码 1，`P18 走线宽度 DFM — FAIL`，证据里能看到 `3 mil`；报告末尾出现“修复建议”。
+
+改回 10 mil 或重新复制 fixture，再跑一次：
+
+```powershell
+python -m audioboard_copilot check-project fixtures/eprj3/555呼吸灯板
+```
+
+预期：`PASS 30`，退出码 0。
+
+## MCP 演示
+
+```powershell
+$env:PYTHONPATH = "src"
+@'
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"check_project","arguments":{"path":"fixtures/eprj3/555呼吸灯板"}}}
+'@ | python -m audioboard_copilot mcp
+```
+
+Agent 看到的是同一份 `summary`、`results` 和 `fix_plan`。
+
+## 真实音频板验证
+
+拿到一块真实音频板的 `.eprj3` 后：
+
+```powershell
+# 先确认解析正确
+python -m audioboard_copilot project "D:\path\to\audio_board" --json
+
+# 跑 30 条规则并留报告
+python -m audioboard_copilot check-project "D:\path\to\audio_board" `
+  --json --out audio_report.json
+
+# 需要时再跑真实 DRC
+python -m audioboard_copilot drc "D:\path\to\audio_board"
+```
+
+重点看：
+
+- A01：音频器件电源脚到去耦电容是否 ≤5 mm
+- A03：VREF/VMID/VCOM 是否有电容到地
+- A04：AGND 存在时，音频器件接地脚是否在 AGND
+- A05：I2S 是否布通、长度差是否 ≤20 mm
+- A06：数字走线是否穿过模拟区
+
+如果 A 系列全部跳过，先看 `project --json` 里的器件名称：在 `rules/project.py` 的 `AUDIO_PART_PATTERN` 里补上实际型号前缀即可。如果 P21/P23/A06 出现可疑误报，把对应 evidence 发回来，按真实几何调阈值。
+
+## 边界说明
+
+- 只做静态结构检查，不计算噪声、SNR、THD+N、PSRR。
+- 不自动改工程文件；修复建议只供人工确认。
+- 没有解析覆铜/地平面，回流路径和 A06 分区判断是近似。
+- 最终仍要以真实 DRC、仿真和实测为准。

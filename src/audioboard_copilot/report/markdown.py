@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 from pathlib import Path
 
+from ..fixplan import render_fix_plan_section
 from ..rules import RuleResult, RuleStatus
 from ..spec import STAGE_LABELS, BoardSpec
 
@@ -82,6 +83,7 @@ def render_check(
     spec: BoardSpec,
     results: list[RuleResult],
     spec_path: Path | None = None,
+    fix_plan: list[dict[str, object]] | None = None,
 ) -> str:
     counts = {status: 0 for status in RuleStatus}
     for result in results:
@@ -130,6 +132,7 @@ def render_check(
             for item in result.evidence:
                 lines.append(f"- {item}")
 
+    lines += render_fix_plan_section(fix_plan or [])
     lines += [""]
     lines += _render_board_sections(spec)
     return "\n".join(lines)

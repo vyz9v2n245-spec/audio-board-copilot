@@ -6,6 +6,7 @@ import json
 
 from ..eda import DrcResult
 from ..eprj3 import Eprj3Project, ProjectDiff
+from ..fixplan import render_fix_plan_section
 from ..rules import RuleResult, RuleStatus
 
 
@@ -89,7 +90,11 @@ def render_project(project: Eprj3Project) -> str:
     return "\n".join(lines)
 
 
-def render_project_check(project: Eprj3Project, results: list[RuleResult]) -> str:
+def render_project_check(
+    project: Eprj3Project,
+    results: list[RuleResult],
+    fix_plan: list[dict[str, object]] | None = None,
+) -> str:
     counts = {status: 0 for status in RuleStatus}
     for result in results:
         counts[result.status] += 1
@@ -131,6 +136,8 @@ def render_project_check(project: Eprj3Project, results: list[RuleResult]) -> st
             lines.append("")
             for item in result.evidence:
                 lines.append(f"- {item}")
+
+    lines += render_fix_plan_section(fix_plan or [])
 
     if project.warnings:
         lines += ["", "## 工程警告", ""]

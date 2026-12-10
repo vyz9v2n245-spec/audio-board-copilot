@@ -8,6 +8,7 @@ from .eprj3 import (
     render_project_check,
     render_project_diff,
 )
+from .html import render_project_check_html
 from .markdown import file_sha256, render_check, render_inspect
 
 __all__ = [
@@ -20,5 +21,6 @@ __all__ = [
     "render_inspect",
     "render_project",
     "render_project_check",
+    "render_project_check_html",
     "render_project_diff",
 ]

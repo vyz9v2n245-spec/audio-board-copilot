@@ -81,3 +81,28 @@ def test_check_project_json() -> None:
     assert result.exit_code == 0
     assert '"P02"' in result.output
     assert '"PASS"' in result.output
+    assert '"fix_plan"' in result.output
+
+
+def test_check_project_html() -> None:
+    project_dir = (
+        Path(__file__).resolve().parents[1] / "fixtures" / "eprj3" / "555呼吸灯板"
+    )
+    result = CliRunner().invoke(
+        main, ["check-project", str(project_dir), "--format", "html"]
+    )
+    assert result.exit_code == 0
+    assert "<!DOCTYPE html>" in result.output
+    assert "A06" in result.output
+
+
+def test_check_project_json_and_html_conflict() -> None:
+    project_dir = (
+        Path(__file__).resolve().parents[1] / "fixtures" / "eprj3" / "555呼吸灯板"
+    )
+    result = CliRunner().invoke(
+        main,
+        ["check-project", str(project_dir), "--json", "--format", "html"],
+    )
+    assert result.exit_code != 0
+    assert "--json" in result.output

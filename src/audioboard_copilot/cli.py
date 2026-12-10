@@ -14,6 +14,7 @@ from .bom import build_bom
 from .diff import diff_specs, render_diff_text
 from .eda import EdaCliError, doctor, run_drc, run_drc_all
 from .eprj3 import Eprj3Error, diff_projects, load_eprj3
+from .fixplan import build_fix_plan
 from .report import (
     render_bom_csv,
     render_bom_markdown,
@@ -23,6 +24,7 @@ from .report import (
     render_inspect,
     render_project,
     render_project_check,
+    render_project_check_html,
     render_project_diff,
 )
 from .rules import RuleStatus, run_all_rules, run_project_rules
@@ -104,6 +106,7 @@ def check_cmd(spec_path: Path, as_json: bool, out: Path | None) -> None:
     """运行 spec 级规则；存在 FAIL 时退出码为 1。"""
     spec = _load(spec_path)
     results = run_all_rules(spec)
+    fix_plan = build_fix_plan(results)
 
     if as_json:
         counts = {status.value: 0 for status in RuleStatus}
@@ -114,6 +117,7 @@ def check_cmd(spec_path: Path, as_json: bool, out: Path | None) -> None:
             "stage": spec.board.stage.value,
             "spec": str(spec_path),
             "summary": counts,
+            "fix_plan": fix_plan,
             "results": [
                 {
                     "rule_id": result.rule_id,
@@ -127,7 +131,7 @@ def check_cmd(spec_path: Path, as_json: bool, out: Path | None) -> None:
         }
         text = json.dumps(payload, ensure_ascii=False, indent=2)
     else:
-        text = render_check(spec, results, spec_path)
+        text = render_check(spec, results, spec_path, fix_plan)
 
     _emit(text, out)
 
@@ -170,11 +174,24 @@ def project_cmd(project_path: Path, as_json: bool, out: Path | None) -> None:
 @main.command(name="check-project")
 @click.argument("project_path", type=PROJECT_ARG)
 @click.option("--json", "as_json", is_flag=True, help="以 JSON 输出")
+@click.option(
+    "--format",
+    "fmt",
+    type=click.Choice(["md", "html"]),
+    default="md",
+    show_default=True,
+    help="报告格式：Markdown 或自包含 HTML",
+)
 @OUT_OPTION
-def check_project_cmd(project_path: Path, as_json: bool, out: Path | None) -> None:
+def check_project_cmd(
+    project_path: Path, as_json: bool, fmt: str, out: Path | None
+) -> None:
     """对 `.eprj3` 工程跑工程级规则；存在 FAIL 时退出码为 1。"""
+    if as_json and fmt == "html":
+        raise click.UsageError("--json 与 --format html 不能同时使用")
     project = _load_project(project_path)
     results = run_project_rules(project)
+    fix_plan = build_fix_plan(results)
 
     if as_json:
         counts = {status.value: 0 for status in RuleStatus}
@@ -184,6 +201,7 @@ def check_project_cmd(project_path: Path, as_json: bool, out: Path | None) -> No
             "project": project.name,
             "index": str(project.index_file),
             "summary": counts,
+            "fix_plan": fix_plan,
             "results": [
                 {
                     "rule_id": result.rule_id,
@@ -196,8 +214,10 @@ def check_project_cmd(project_path: Path, as_json: bool, out: Path | None) -> No
             ],
         }
         text = json.dumps(payload, ensure_ascii=False, indent=2)
+    elif fmt == "html":
+        text = render_project_check_html(project, results, fix_plan)
     else:
-        text = render_project_check(project, results)
+        text = render_project_check(project, results, fix_plan)
 
     _emit(text, out)
 
@@ -426,3 +446,11 @@ def selfcheck_cmd(fixtures: Path, with_eda: bool, out: Path | None) -> None:
     _emit("\n".join(lines), out)
     if failed:
         raise click.exceptions.Exit(1)
+
+
+@main.command(name="mcp")
+def mcp_cmd() -> None:
+    """启动最小 MCP stdio 服务，供 AI Agent 调用工程检查工具。"""
+    from .mcp_server import serve
+
+    serve()
