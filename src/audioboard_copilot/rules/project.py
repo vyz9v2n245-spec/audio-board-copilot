@@ -24,6 +24,11 @@ USB_DP_PATTERN = re.compile(r"^(DP|D\+|D_P|USB_DP)", re.IGNORECASE)
 USB_DN_PATTERN = re.compile(r"^(DN|D-|D_N|USB_DN)", re.IGNORECASE)
 CONNECTOR_NAME_PATTERN = re.compile(r"CONN|连接器|插座|TYPE-?C|USB", re.IGNORECASE)
 GROUND_PIN_NAMES = {"GND", "VSS", "EH", "SHIELD", "SH"}
+I2S_NET_PATTERN = re.compile(
+    r"I2S|BCLK|LRCLK|MCLK|SCK|SDATA|SDIN|SDOUT|WS", re.IGNORECASE
+)
+I2S_CLOCK_PATTERN = re.compile(r"BCLK|LRCLK|MCLK|SCK|WS", re.IGNORECASE)
+I2S_DATA_PATTERN = re.compile(r"SDIN|SDOUT|SDATA|DIN|DOUT|SD_?IN|SD_?OUT", re.IGNORECASE)
 
 
 def _is_ground_net(net: str) -> bool:
@@ -582,6 +587,57 @@ def rule_p12_connector_ground(project: Eprj3Project) -> RuleResult:
     )
 
 
+def rule_p13_i2s_bus(project: Eprj3Project) -> RuleResult:
+    groups = _board_groups(project)
+    if not groups:
+        return RuleResult(
+            rule_id="P13",
+            title="I2S 总线完整性",
+            status=RuleStatus.UNKNOWN,
+            message="工程内没有原理图或 PCB",
+        )
+
+    issues: list[str] = []
+    checked = 0
+    for board, (pages, _pcbs) in sorted(groups.items()):
+        label = board or "未命名板"
+        nets: set[str] = set()
+        for page in pages:
+            nets.update(page.nets)
+        i2s_nets = sorted(net for net in nets if I2S_NET_PATTERN.search(net))
+        if len(i2s_nets) < 2:
+            continue
+        checked += 1
+        clocks = [net for net in i2s_nets if I2S_CLOCK_PATTERN.search(net)]
+        data = [net for net in i2s_nets if I2S_DATA_PATTERN.search(net)]
+        if not clocks:
+            issues.append(f"{label}: I2S 缺少时钟网络（BCLK/LRCLK/MCLK）")
+        if not data:
+            issues.append(f"{label}: I2S 缺少数据网络（SDIN/SDOUT/SDATA）")
+
+    if issues:
+        return RuleResult(
+            rule_id="P13",
+            title="I2S 总线完整性",
+            status=RuleStatus.FAIL,
+            message=f"发现 {len(issues)} 处 I2S 总线不完整",
+            evidence=tuple(issues),
+        )
+    if not checked:
+        return RuleResult(
+            rule_id="P13",
+            title="I2S 总线完整性",
+            status=RuleStatus.PASS,
+            message="未发现拆分后的 I2S 总线，跳过检查",
+        )
+    return RuleResult(
+        rule_id="P13",
+        title="I2S 总线完整性",
+        status=RuleStatus.PASS,
+        message=f"{checked} 块板的 I2S 总线同时具备时钟与数据网络",
+    )
+
+
 PROJECT_RULES = [
     rule_p01_bom_completeness,
     rule_p02_decoupling,
@@ -595,6 +651,7 @@ PROJECT_RULES = [
     rule_p10_routing_completeness,
     rule_p11_usb_differential,
     rule_p12_connector_ground,
+    rule_p13_i2s_bus,
 ]
 
 

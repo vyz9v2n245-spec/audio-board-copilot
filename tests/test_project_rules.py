@@ -15,7 +15,7 @@ def _results(project):
 
 def test_project_rules_pass() -> None:
     results = run_project_rules(load_eprj3(FIXTURE))
-    assert len(results) == 12
+    assert len(results) == 13
     assert all(result.status is not RuleStatus.FAIL for result in results)
 
 
@@ -100,7 +100,7 @@ def test_multi_board_groups_are_compared() -> None:
     project.pcbs.append(pcb)
 
     results = _results(project)
-    for rule_id in ("P04", "P05", "P08", "P10", "P11", "P12"):
+    for rule_id in ("P04", "P05", "P08", "P10", "P11", "P12", "P13"):
         assert results[rule_id].status is RuleStatus.PASS
 
 
@@ -136,3 +136,20 @@ def test_connector_ground_floating_fails_p12() -> None:
     gnd = next(pin for pin in j1.pins if pin.number == "A1B12")
     gnd.net = None
     assert _results(project)["P12"].status is RuleStatus.FAIL
+
+
+def test_i2s_bus_passes_with_clock_and_data() -> None:
+    project = copy.deepcopy(load_eprj3(FIXTURE))
+    nets = project.pages[0].nets
+    nets["I2S_BCLK"] = ["U1.3 OUT"]
+    nets["I2S_LRCLK"] = ["U1.2 TRIG"]
+    nets["I2S_SDIN"] = ["U1.5 CONT"]
+    assert _results(project)["P13"].status is RuleStatus.PASS
+
+
+def test_i2s_bus_missing_data_fails_p13() -> None:
+    project = copy.deepcopy(load_eprj3(FIXTURE))
+    nets = project.pages[0].nets
+    nets["I2S_BCLK"] = ["U1.3 OUT"]
+    nets["I2S_LRCLK"] = ["U1.2 TRIG"]
+    assert _results(project)["P13"].status is RuleStatus.FAIL
