@@ -58,6 +58,10 @@ th { color: var(--muted); font-weight: 600; font-size: 13px; }
 .rule p { margin: 4px 0; }
 ul { margin: 6px 0 0 20px; padding: 0; }
 li { margin: 2px 0; word-break: break-word; }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; color: var(--muted); font-size: 12px; margin: 6px 0 10px; }
+.legend span { display: flex; align-items: center; gap: 6px; }
+.legend i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+.board-map { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; margin-bottom: 18px; background: #fff; }
 .fix { border: 1px solid var(--fail-bg); background: #fffafa; border-radius: 10px; padding: 14px 16px; margin: 12px 0; }
 .fix h3 { margin: 0 0 4px; font-size: 15px; color: var(--fail); }
 footer { color: var(--muted); font-size: 12px; text-align: center; margin-top: 26px; }
@@ -75,6 +79,113 @@ def _evidence_list(items: tuple[str, ...]) -> str:
         return ""
     entries = "".join(f"<li>{escape(item)}</li>" for item in items)
     return f"<ul>{entries}</ul>"
+
+
+def _board_svg(pcb, width: int = 980) -> str:
+    if pcb.outline_bbox_mil:
+        min_x, min_y, max_x, max_y = pcb.outline_bbox_mil
+    else:
+        xs = [component.x for component in pcb.components]
+        ys = [component.y for component in pcb.components]
+        for component in pcb.components:
+            for pad in component.pads:
+                xs.append(pad.x)
+                ys.append(pad.y)
+        if not xs or not ys:
+            return ""
+        min_x, min_y, max_x, max_y = min(xs), min(ys), max(xs), max(ys)
+    span_x = max(max_x - min_x, 1.0)
+    span_y = max(max_y - min_y, 1.0)
+    scale = width / span_x
+    height = max(int(span_y * scale), 40)
+
+    def tx(value: float) -> float:
+        return (value - min_x) * scale
+
+    def ty(value: float) -> float:
+        return (value - min_y) * scale
+
+    parts = [
+        f'<svg viewBox="0 0 {width} {height}" role="img" '
+        f'aria-label="{escape(pcb.name)} 板图" '
+        'style="width:100%;height:auto;display:block">',
+        f'<rect x="0" y="0" width="{width}" height="{height}" '
+        'fill="#fbfdff" stroke="#94a3b8" stroke-width="1.5" rx="4"/>',
+    ]
+
+    for pour in pcb.pours:
+        if len(pour.polygon) < 3:
+            continue
+        points = " ".join(
+            f"{tx(x):.1f},{ty(y):.1f}" for x, y in pour.polygon
+        )
+        color = "#16a34a" if pour.net.upper().startswith(("GND", "AGND", "DGND", "VSS")) else "#64748b"
+        parts.append(
+            f'<polygon points="{points}" fill="{color}" fill-opacity="0.16" '
+            f'stroke="{color}" stroke-opacity="0.45" stroke-width="1"/>'
+        )
+
+    for track in pcb.tracks:
+        color = "#ef4444" if track.layer_id == 1 else "#3b82f6"
+        stroke_width = max(track.width_mil * scale, 0.6)
+        parts.append(
+            f'<line x1="{tx(track.start_x):.1f}" y1="{ty(track.start_y):.1f}" '
+            f'x2="{tx(track.end_x):.1f}" y2="{ty(track.end_y):.1f}" '
+            f'stroke="{color}" stroke-width="{stroke_width:.2f}" '
+            'stroke-linecap="round" stroke-opacity="0.85"/>'
+        )
+
+    for via in pcb.vias:
+        radius = max(via.diameter_mil / 2 * scale, 1.5)
+        parts.append(
+            f'<circle cx="{tx(via.x):.1f}" cy="{ty(via.y):.1f}" '
+            f'r="{radius:.2f}" fill="#334155"/>'
+        )
+
+    for component in pcb.components:
+        for pad in component.pads:
+            pad_width = max(pad.width_mil * scale, 1.2)
+            pad_height = max(pad.height_mil * scale, 1.2)
+            color = "#0f766e" if pad.net else "#94a3b8"
+            parts.append(
+                f'<rect x="{tx(pad.x) - pad_width / 2:.1f}" '
+                f'y="{ty(pad.y) - pad_height / 2:.1f}" '
+                f'width="{pad_width:.2f}" height="{pad_height:.2f}" '
+                f'fill="{color}" rx="0.6"/>'
+            )
+        if len(pcb.components) <= 60:
+            parts.append(
+                f'<text x="{tx(component.x):.1f}" y="{ty(component.y):.1f}" '
+                'font-size="10" fill="#0f172a" text-anchor="middle" '
+                f'font-family="sans-serif">{escape(component.ref)}</text>'
+            )
+
+    parts.append("</svg>")
+    return "".join(parts)
+
+
+def _board_map_section(project: Eprj3Project) -> str:
+    if not project.pcbs:
+        return ""
+    blocks = []
+    for pcb in project.pcbs:
+        svg = _board_svg(pcb)
+        if not svg:
+            continue
+        blocks.append(
+            f"<h3>{escape(pcb.name)}</h3>"
+            f'<div class="legend">'
+            '<span><i style="background:#ef4444"></i>顶层走线</span>'
+            '<span><i style="background:#3b82f6"></i>底层走线</span>'
+            '<span><i style="background:#0f766e"></i>焊盘</span>'
+            '<span><i style="background:#334155"></i>过孔</span>'
+            '<span><i style="background:#16a34a"></i>地覆铜</span>'
+            "</div>"
+            f'<div class="board-map">{svg}</div>'
+        )
+    if not blocks:
+        return ""
+    return "<section><h2>板图</h2>" + "".join(blocks) + "</section>"
 
 
 def render_project_check_html(
@@ -152,6 +263,7 @@ def render_project_check_html(
   <div class="card fail"><div class="label">FAIL</div><div class="value">{counts[RuleStatus.FAIL]}</div></div>
   <div class="card unknown"><div class="label">UNKNOWN</div><div class="value">{counts[RuleStatus.UNKNOWN]}</div></div>
 </div>
+{_board_map_section(project)}
 <section>
   <h2>规则结果</h2>
   <table>

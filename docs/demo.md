@@ -11,7 +11,7 @@
 | 1:10–2:10 | `check-project` 全 PASS | 31 条规则：BOM、去耦、AGND/DGND、I2S、焊盘/丝印/过孔 DFM、音频 A01–A07 |
 | 2:10–2:50 | 制造一个 P18 FAIL | 把一段 `NET_OUT` 走线改到 3 mil，重新检查；展示 FAIL 证据和“修复建议” |
 | 2:50–3:20 | 改回 10 mil，复跑 PASS；`drc` | 规则检查 + 真实 DRC 双重确认；退出码可直接进 CI |
-| 3:20–3:50 | HTML 报告 + MCP 调用 | 同一份结果给人和 Agent 看：HTML 演示，MCP 给 Agent 调用 |
+| 3:20–3:50 | HTML 板图 + MCP 调用 | 同一份结果给人和 Agent 看：HTML 带板图，MCP 给 Agent 调用；`project-diff --rules` 展示改版影响 |
 | 3:50–4:20 | 限制 | 不计算 SNR/THD，不替代仿真和实测；真实音频板验证方法 |
 
 ## 口播稿
@@ -41,9 +41,12 @@ python -m audioboard_copilot project fixtures/eprj3/555呼吸灯板 --json
 # 2. 正常检查
 python -m audioboard_copilot check-project fixtures/eprj3/555呼吸灯板
 
-# 3. 生成 HTML 报告
+# 3. 生成 HTML 报告（带板图）
 python -m audioboard_copilot check-project fixtures/eprj3/555呼吸灯板 `
   --format html --out "$env:TEMP\555_pass.html"
+
+# 4. 改版规则影响：新增 FAIL / 已修复 / 仍失败
+python -m audioboard_copilot project-diff 旧工程 新工程 --rules
 ```
 
 ## 制造一个可复现的 FAIL

@@ -18,6 +18,9 @@ def test_html_report_contains_summary_and_rules() -> None:
     assert "555呼吸灯板" in html
     assert "A06" in html
     assert "PASS" in html
+    assert "<svg" in html
+    assert "板图" in html
+    assert "顶层走线" in html
 
 
 def test_html_report_escapes_evidence() -> None:

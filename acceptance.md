@@ -20,7 +20,7 @@
 - [x] 8 条 spec 级规则，PASS/FAIL/UNKNOWN + 依据
 - [x] `inspect`、`check`、`diff` 三个命令
 - [x] 3 个场景案例 + 1 个故意失败案例
-- [x] 自动化测试通过（103 个默认运行 + 1 个 EDA 集成测试）
+- [x] 自动化测试通过（109 个默认运行 + 1 个 EDA 集成测试）
 - [ ] 推送到 GitHub 公开仓库
 - [x] 安装嘉立创 EDA 专业版 4.1.126（满足 4.1.70+）
 - [x] 跑通官方练习：锂电池 + Type-C 充电的 555 呼吸灯板
@@ -49,7 +49,7 @@
 - [x] 工程差异：器件、网络、PCB 统计的增删改
 - [x] 多板/多页工程按板分组核对
 - [x] 工程级规则扩展到 31 条（含 USB 差分、连接器地、I2S 总线、过孔 DFM、晶振负载电容、地网络、工程结构、走线/焊盘/丝印 DFM、音频板专项 A01–A07）
-- [ ] 换器件后规则重新检查与影响说明（由 `project-diff` 提供器件/网络差异，尚未做规则影响摘要）
+- [x] 换器件后规则重新检查与影响说明：`project-diff --rules` 输出新增 FAIL / 已修复 / 仍失败
 - [x] 过孔 DFM：钻孔/外径/环宽下限
 - [x] 晶振负载电容：两端网络均有电容到 GND
 - [x] 地网络存在性：每块板至少一个地网络
@@ -70,7 +70,8 @@
 - [x] 覆铜与地连通性：覆铜网络有效、地焊盘被覆铜/走线/过孔连接、不同地覆铜不重叠
 - [x] 有源晶振豁免：带电源脚的晶振不再要求负载电容
 - [x] 修复建议：每条 FAIL 输出可执行建议与证据，不自动改工程
-- [x] HTML 报告：`check-project --format html` 自包含报告（示例 `docs/report_sample.html`）
+- [x] HTML 报告：`check-project --format html` 自包含报告，含板框/焊盘/走线/覆铜板图（示例 `docs/report_sample.html`）
+- [x] 规则筛选：`check-project --rules` / `--skip`，便于 CI 只跑关键规则
 - [x] SARIF 输出：`check-project --format sarif`，可接 GitHub Code Scanning / CI
 - [x] Agent 接入：最小 MCP stdio 服务（`mcp` 命令）+ Agent Skill 说明
 - [x] 演示脚本：`docs/demo.md`（分镜、命令、FAIL/PASS 复现）

@@ -28,6 +28,7 @@ from .report import (
     render_project_check_sarif,
     render_project_diff,
 )
+from .rule_impact import build_rule_impact, render_rule_impact
 from .rules import RuleStatus, run_all_rules, run_project_rules
 from .spec import BoardSpec, SpecError, load_spec
 
@@ -52,6 +53,28 @@ def _load_project(path: Path):
         return load_eprj3(path)
     except Eprj3Error as exc:
         raise click.ClickException(str(exc)) from exc
+
+
+def _parse_rule_filter(value: str | None) -> set[str]:
+    if not value:
+        return set()
+    return {
+        item.strip().upper() for item in value.split(",") if item.strip()
+    }
+
+
+def _filter_results(
+    results: list, only: set[str], skip: set[str]
+) -> list:
+    if only:
+        results = [
+            result for result in results if result.rule_id.upper() in only
+        ]
+    if skip:
+        results = [
+            result for result in results if result.rule_id.upper() not in skip
+        ]
+    return results
 
 
 def _jsonable(value: Any) -> Any:
@@ -183,15 +206,29 @@ def project_cmd(project_path: Path, as_json: bool, out: Path | None) -> None:
     show_default=True,
     help="报告格式：Markdown、自包含 HTML 或 SARIF",
 )
+@click.option("--rules", "only_rules", help="只跑指定规则，逗号分隔，如 P01,A01")
+@click.option("--skip", "skip_rules", help="跳过指定规则，逗号分隔")
 @OUT_OPTION
 def check_project_cmd(
-    project_path: Path, as_json: bool, fmt: str, out: Path | None
+    project_path: Path,
+    as_json: bool,
+    fmt: str,
+    only_rules: str | None,
+    skip_rules: str | None,
+    out: Path | None,
 ) -> None:
     """对 `.eprj3` 工程跑工程级规则；存在 FAIL 时退出码为 1。"""
     if as_json and fmt != "md":
         raise click.UsageError("--json 不能与 --format html/sarif 同时使用")
     project = _load_project(project_path)
     results = run_project_rules(project)
+    results = _filter_results(
+        results,
+        _parse_rule_filter(only_rules),
+        _parse_rule_filter(skip_rules),
+    )
+    if not results:
+        raise click.UsageError("规则筛选后没有可执行规则")
     fix_plan = build_fix_plan(results)
 
     if as_json:
@@ -251,18 +288,38 @@ def bom_cmd(project_path: Path, fmt: str, out: Path | None) -> None:
 @click.argument("old_project", type=PROJECT_ARG)
 @click.argument("new_project", type=PROJECT_ARG)
 @click.option("--json", "as_json", is_flag=True, help="以 JSON 输出")
+@click.option(
+    "--rules",
+    "with_rules",
+    is_flag=True,
+    help="同时运行规则，输出新增 FAIL / 已修复 / 仍失败",
+)
 @OUT_OPTION
 def project_diff_cmd(
-    old_project: Path, new_project: Path, as_json: bool, out: Path | None
+    old_project: Path,
+    new_project: Path,
+    as_json: bool,
+    with_rules: bool,
+    out: Path | None,
 ) -> None:
-    """比较两份 `.eprj3` 工程：器件、网络与 PCB 统计。"""
+    """比较两份 `.eprj3` 工程：器件、网络、PCB 统计与规则影响。"""
     old = _load_project(old_project)
     new = _load_project(new_project)
     diff = diff_projects(old, new)
+    impact = (
+        build_rule_impact(run_project_rules(old), run_project_rules(new))
+        if with_rules
+        else None
+    )
     if as_json:
-        text = json.dumps(_jsonable(diff), ensure_ascii=False, indent=2)
+        payload = _jsonable(diff)
+        if impact is not None:
+            payload["rule_impact"] = impact
+        text = json.dumps(payload, ensure_ascii=False, indent=2)
     else:
         text = render_project_diff(diff)
+        if impact is not None:
+            text += "\n" + render_rule_impact(impact)
     _emit(text, out)
 
 

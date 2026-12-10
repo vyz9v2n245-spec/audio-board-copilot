@@ -16,15 +16,15 @@
 - 8 条 spec 级规则，输出 PASS / FAIL / UNKNOWN 与可追溯依据
 - `inspect` / `check` / `diff` 三个命令
 - 3 个场景案例 + 1 个故意失败案例
-- 103 个测试（+1 个需本机 EDA 的集成测试）
+- 109 个测试（+1 个需本机 EDA 的集成测试）
 - `.eprj3` 解析器：工程索引、器件/BOM、引脚网络、PCB 概况、放置后焊盘与丝印几何
 - 多板/多页：按板分组核对原理图与 PCB
 - 工程级规则 31 条：BOM、去耦、单引脚网络、原理图/PCB 一致性、板框、电源短路、焊盘数、电源脚悬空、布线完整性、USB 差分、连接器地、I2S 总线、过孔 DFM、晶振负载电容、地网络、工程结构、走线宽度、焊盘尺寸、距板边、丝印压焊盘、差分等长、过孔到焊盘、模拟/数字地隔离，以及 A01–A07 音频板专项规则
 - BOM 导出：按供应商编号合并，输出 CSV / Markdown
-- 工程差异：换料后对比器件、网络与 PCB 统计
+- 工程差异：换料后对比器件、网络与 PCB 统计；`project-diff --rules` 输出新增 FAIL / 已修复 / 仍失败
 - EDA CLI 封装与 DRC 集成：真实打开工程、跑 DRC、自动关闭会话
 - 修复建议（fix plan）：每条 FAIL 输出可执行建议和证据，不自动改工程
-- 自包含 HTML 报告：`check-project --format html`，适合演示和评审；示例见 [docs/report_sample.html](docs/report_sample.html)
+- 自包含 HTML 报告：`check-project --format html`，带板框/焊盘/走线/覆铜板图，适合演示和评审；示例见 [docs/report_sample.html](docs/report_sample.html)
 - SARIF 输出：`check-project --format sarif`，可接 GitHub Code Scanning / CI
 - Agent 接入：最小 MCP stdio 服务（`mcp` 命令）+ Agent Skill 说明
 - 官方 555 呼吸灯练习：EDA CLI 建工程 → 原理图 → PCB → DRC 0 违规 → BOM/Gerber 导出
@@ -81,9 +81,9 @@ python -m audioboard_copilot selfcheck --fixtures fixtures
 | `check` | 跑 8 条规则，输出 PASS/FAIL/UNKNOWN 报告 | 存在 FAIL 时退出码为 1 |
 | `diff` | 比较两份 spec 的器件、电源轨、接口差异 | 始终退出码 0 |
 | `project` | 解析嘉立创 EDA `.eprj3` 工程，输出器件、网络与 PCB 摘要 | 工程非法时报错退出 |
-| `check-project` | 对 `.eprj3` 工程跑 31 条工程规则；可选 Markdown / HTML / SARIF | 存在 FAIL 时退出码为 1 |
+| `check-project` | 对 `.eprj3` 工程跑 31 条工程规则；支持 `--rules` / `--skip` 筛选、Markdown / HTML / SARIF | 存在 FAIL 时退出码为 1 |
 | `bom` | 从 `.eprj3` 汇总 BOM，输出 CSV / Markdown | 工程非法时报错退出 |
-| `project-diff` | 比较两份 `.eprj3` 工程的器件、网络与 PCB 统计 | 工程非法时报错退出 |
+| `project-diff` | 比较两份 `.eprj3` 工程的器件、网络与 PCB 统计；`--rules` 输出规则影响 | 工程非法时报错退出 |
 | `drc` | 调用嘉立创 EDA CLI 打开工程并跑 DRC，可选 `--all-boards` | 存在违规时退出码为 1 |
 | `eda-doctor` | 检查本机 EDA CLI 与编辑器连接状态 | CLI 不可用时退出 |
 | `mcp` | 启动最小 MCP stdio 服务，供 AI Agent 调用 | 协议错误时返回 JSON-RPC error |
@@ -375,7 +375,7 @@ audio-board-copilot/
 ├─ docs/demo.md           # 演示脚本与真实音频板验证指引
 ├─ docs/report_sample.html # 555 工程 HTML 检查报告示例
 ├─ skills/audioboard-copilot/SKILL.md  # Agent Skill 说明
-└─ tests/                 # 103 个测试 + 1 个集成测试
+└─ tests/                 # 109 个测试 + 1 个集成测试
 ```
 
 ## 可复现设计
