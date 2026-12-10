@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import json
+
+from ..eda import DrcResult
 from ..eprj3 import Eprj3Project
 from ..rules import RuleResult, RuleStatus
 
@@ -66,14 +69,14 @@ def render_project(project: Eprj3Project) -> str:
             "",
             "### 器件",
             "",
-            "| Ref | 名称 | 封装 | 层 | 位置 |",
-            "|---|---|---|---|---|",
+            "| Ref | 名称 | 封装 | 层 | 位置 | 焊盘 |",
+            "|---|---|---|---|---|---|",
         ]
         for component in pcb.components:
             lines.append(
                 f"| {component.ref} | {component.name or '-'} | "
                 f"{component.footprint or '-'} | {component.layer} | "
-                f"({component.x:g}, {component.y:g}) |"
+                f"({component.x:g}, {component.y:g}) | {component.pad_count} |"
             )
 
         if pcb.tracks_by_net:
@@ -132,4 +135,24 @@ def render_project_check(project: Eprj3Project, results: list[RuleResult]) -> st
         for warning in project.warnings:
             lines.append(f"- {warning}")
 
+    return "\n".join(lines)
+
+
+def render_drc(project_name: str, result: DrcResult) -> str:
+    status = "PASS" if result.passed else "FAIL"
+    lines = [
+        f"# DRC 检查：{project_name}",
+        "",
+        f"- 板子：{result.board or '-'}",
+        f"- PCB：{result.pcb or '-'}",
+        f"- 结果：{status}",
+        f"- 违规项：{len(result.details)}",
+    ]
+    if result.details:
+        lines += ["", "## 违规详情", ""]
+        for item in result.details:
+            if isinstance(item, str):
+                lines.append(f"- {item}")
+            else:
+                lines.append(f"- `{json.dumps(item, ensure_ascii=False)}`")
     return "\n".join(lines)

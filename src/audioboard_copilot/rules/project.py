@@ -271,6 +271,83 @@ def rule_p07_power_ground_short(project: Eprj3Project) -> RuleResult:
     )
 
 
+def rule_p08_pad_count(project: Eprj3Project) -> RuleResult:
+    if len(project.pages) != 1 or len(project.pcbs) != 1:
+        return RuleResult(
+            rule_id="P08",
+            title="封装焊盘数一致性",
+            status=RuleStatus.UNKNOWN,
+            message="当前只支持单页原理图 + 单 PCB 的逐板核对",
+        )
+
+    schematic_pins = {
+        component.ref: len(component.pins)
+        for component in project.pages[0].components
+    }
+    pcb_pads = {
+        component.ref: component.pad_count
+        for component in project.pcbs[0].components
+    }
+    issues = [
+        f"{ref}: 原理图 {schematic_pins[ref]} 个引脚，PCB {pcb_pads[ref]} 个焊盘"
+        for ref in sorted(set(schematic_pins) & set(pcb_pads))
+        if schematic_pins[ref] and pcb_pads[ref] and schematic_pins[ref] != pcb_pads[ref]
+    ]
+    if issues:
+        return RuleResult(
+            rule_id="P08",
+            title="封装焊盘数一致性",
+            status=RuleStatus.FAIL,
+            message=f"发现 {len(issues)} 个器件的引脚数与焊盘数不一致",
+            evidence=tuple(issues),
+        )
+    return RuleResult(
+        rule_id="P08",
+        title="封装焊盘数一致性",
+        status=RuleStatus.PASS,
+        message=f"{len(schematic_pins)} 个器件的原理图引脚数与 PCB 焊盘数一致",
+    )
+
+
+def rule_p09_power_pin_floating(project: Eprj3Project) -> RuleResult:
+    issues: list[str] = []
+    checked = 0
+    for page in project.pages:
+        for component in page.components:
+            if not _is_ic(component.ref):
+                continue
+            for pin in component.pins:
+                if not _is_power_pin(pin.name):
+                    continue
+                checked += 1
+                if not pin.net:
+                    issues.append(
+                        f"{component.ref}.{pin.number} {pin.name} 没有连接任何网络"
+                    )
+
+    if not checked:
+        return RuleResult(
+            rule_id="P09",
+            title="IC 电源脚悬空",
+            status=RuleStatus.UNKNOWN,
+            message="没有识别到 IC 电源脚，无法检查",
+        )
+    if issues:
+        return RuleResult(
+            rule_id="P09",
+            title="IC 电源脚悬空",
+            status=RuleStatus.FAIL,
+            message=f"发现 {len(issues)} 个 IC 电源脚悬空",
+            evidence=tuple(issues),
+        )
+    return RuleResult(
+        rule_id="P09",
+        title="IC 电源脚悬空",
+        status=RuleStatus.PASS,
+        message=f"检查 {checked} 个 IC 电源脚，均已连接网络",
+    )
+
+
 PROJECT_RULES = [
     rule_p01_bom_completeness,
     rule_p02_decoupling,
@@ -279,6 +356,8 @@ PROJECT_RULES = [
     rule_p05_net_match,
     rule_p06_board_outline,
     rule_p07_power_ground_short,
+    rule_p08_pad_count,
+    rule_p09_power_pin_floating,
 ]
 
 

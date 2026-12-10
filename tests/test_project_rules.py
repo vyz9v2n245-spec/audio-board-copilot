@@ -15,7 +15,7 @@ def _results(project):
 
 def test_project_rules_pass() -> None:
     results = run_project_rules(load_eprj3(FIXTURE))
-    assert len(results) == 7
+    assert len(results) == 9
     assert all(result.status is not RuleStatus.FAIL for result in results)
 
 
@@ -63,3 +63,20 @@ def test_power_on_ground_fails_p07() -> None:
     vdd = next(pin for pin in u1.pins if pin.name == "VDD")
     vdd.net = "GND"
     assert _results(project)["P07"].status is RuleStatus.FAIL
+
+
+def test_pad_count_mismatch_fails_p08() -> None:
+    project = copy.deepcopy(load_eprj3(FIXTURE))
+    pcb = project.pcbs[0]
+    u1 = next(component for component in pcb.components if component.ref == "U1")
+    u1.pad_count = 1
+    assert _results(project)["P08"].status is RuleStatus.FAIL
+
+
+def test_power_pin_floating_fails_p09() -> None:
+    project = copy.deepcopy(load_eprj3(FIXTURE))
+    page = project.pages[0]
+    u1 = next(component for component in page.components if component.ref == "U1")
+    vdd = next(pin for pin in u1.pins if pin.name == "VDD")
+    vdd.net = None
+    assert _results(project)["P09"].status is RuleStatus.FAIL

@@ -16,9 +16,10 @@
 - 8 条 spec 级规则，输出 PASS / FAIL / UNKNOWN 与可追溯依据
 - `inspect` / `check` / `diff` 三个命令
 - 3 个场景案例 + 1 个故意失败案例
-- 30 个自动化测试
+- 38 个测试（37 个默认运行 + 1 个需本机 EDA 的集成测试）
 - `.eprj3` 解析器：工程索引、器件/BOM、引脚网络、PCB 概况
-- 工程级规则 7 条：BOM、去耦、单引脚网络、原理图/PCB 一致性、板框、电源对地短路
+- 工程级规则 9 条：BOM、去耦、单引脚网络、原理图/PCB 一致性、板框、电源短路、焊盘数、电源脚悬空
+- EDA CLI 封装与 DRC 集成：真实打开工程、跑 DRC、自动关闭会话
 - 官方 555 呼吸灯练习：EDA CLI 建工程 → 原理图 → PCB → DRC 0 违规 → BOM/Gerber 导出
 
 未开始：
@@ -61,6 +62,8 @@ python -m pytest -q
 | `diff` | 比较两份 spec 的器件、电源轨、接口差异 | 始终退出码 0 |
 | `project` | 解析嘉立创 EDA `.eprj3` 工程，输出器件、网络与 PCB 摘要 | 工程非法时报错退出 |
 | `check-project` | 对 `.eprj3` 工程跑工程级规则，输出 PASS/FAIL/UNKNOWN | 存在 FAIL 时退出码为 1 |
+| `drc` | 调用嘉立创 EDA CLI 打开工程并跑 DRC | 存在违规时退出码为 1 |
+| `eda-doctor` | 检查本机 EDA CLI 与编辑器连接状态 | CLI 不可用时退出 |
 
 所有命令都支持 `--json` 和 `--out <文件>`。
 
@@ -159,7 +162,23 @@ abcopilot check-project fixtures/eprj3/555呼吸灯板
 abcopilot check-project fixtures/eprj3/555呼吸灯板 --json
 ```
 
-预期：7 条工程级规则全部 PASS，退出码 0；有 FAIL 时退出码 1。
+预期：9 条工程级规则全部 PASS，退出码 0；有 FAIL 时退出码 1。
+
+### 用工具跑真实 DRC
+
+前提：本机安装嘉立创 EDA 专业版 4.1.70+，工程处于本地半离线模式。
+
+```powershell
+abcopilot eda-doctor
+abcopilot drc fixtures/eprj3/555呼吸灯板
+abcopilot drc fixtures/eprj3/555呼吸灯板 --json
+```
+
+预期：
+
+- `eda-doctor` 输出 CLI endpoint、版本匹配与连接状态
+- `drc` 输出板子 `555_breathing_led`、PCB `PCB_555`、结果 PASS、违规 0
+- 工具自己创建无头会话，跑完自动关闭；不会关闭你手动打开的窗口
 
 ## 规则表（v0.1）
 
@@ -187,8 +206,10 @@ abcopilot check-project fixtures/eprj3/555呼吸灯板 --json
 | P05 | 原理图/PCB 网络一致性 | 原理图网络都出现在 PCB 焊盘/走线中 |
 | P06 | 板框存在性 | 每个 PCB 都有板框尺寸 |
 | P07 | 电源对地短路 | 电源脚没有被直接连到地网络 |
+| P08 | 封装焊盘数一致性 | 原理图引脚数与 PCB 焊盘数一致 |
+| P09 | IC 电源脚悬空 | 电源脚必须连接到网络 |
 
-P02 只核对“同一网络内是否有电容到 GND”，不分析磁珠/电感分隔后的去耦拓扑；P04/P05 目前只支持单页原理图 + 单 PCB 的逐板核对。
+P02 只核对“同一网络内是否有电容到 GND”，不分析磁珠/电感分隔后的去耦拓扑；P04/P05/P08 目前只支持单页原理图 + 单 PCB 的逐板核对。
 
 ## spec 写法
 
@@ -248,12 +269,13 @@ audio-board-copilot/
 │  ├─ diff.py             # spec 差异
 │  ├─ spec/               # spec 模型与加载
 │  ├─ eprj3/              # .eprj3 工程解析（索引/原理图/PCB）
-│  ├─ rules/              # 8 条 spec 规则 + 7 条工程规则
+│  ├─ eda/                # lceda-pro CLI 封装与 DRC
+│  ├─ rules/              # 8 条 spec 规则 + 9 条工程规则
 │  └─ report/             # Markdown 报告
 ├─ fixtures/
 │  ├─ specs/              # 3 个场景案例 + 1 个故意失败案例
 │  └─ eprj3/555呼吸灯板/  # 自制的 EDA CLI 练习工程
-└─ tests/                 # 30 个测试
+└─ tests/                 # 38 个测试
 ```
 
 ## 可复现设计
@@ -269,7 +291,7 @@ audio-board-copilot/
 | 阶段 | 内容 | 状态 |
 |---|---|---|
 | 0. 骨架 | spec v0.1、8 条 spec 级规则、3 个案例、CLI、官方 555 练习 | 已完成 |
-| 1. EDA 接入 | `.eprj3` 解析与工程级检查已完成；CLI 封装、DRC 未开始 | 进行中 |
+| 1. EDA 接入 | `.eprj3` 解析、9 条工程规则、CLI 封装与 DRC 集成 | 已完成 |
 | 2. 规则扩展 | 模拟/数字分区、地、时钟、过孔、DFM 等 12 条目标规则 | 未开始 |
 | 3. 交付 | 完整 README/验收表、演示视频、提交材料 | 未开始 |
 

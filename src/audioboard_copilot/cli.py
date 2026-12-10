@@ -11,8 +11,15 @@ import click
 
 from . import __version__
 from .diff import diff_specs, render_diff_text
+from .eda import EdaCliError, doctor, run_drc
 from .eprj3 import Eprj3Error, load_eprj3
-from .report import render_check, render_inspect, render_project, render_project_check
+from .report import (
+    render_check,
+    render_drc,
+    render_inspect,
+    render_project,
+    render_project_check,
+)
 from .rules import RuleStatus, run_all_rules, run_project_rules
 from .spec import BoardSpec, SpecError, load_spec
 
@@ -191,3 +198,43 @@ def check_project_cmd(project_path: Path, as_json: bool, out: Path | None) -> No
 
     if any(result.status is RuleStatus.FAIL for result in results):
         raise click.exceptions.Exit(1)
+
+
+@main.command(name="drc")
+@click.argument("project_path", type=PROJECT_ARG)
+@click.option("--json", "as_json", is_flag=True, help="以 JSON 输出")
+@OUT_OPTION
+def drc_cmd(project_path: Path, as_json: bool, out: Path | None) -> None:
+    """调用嘉立创 EDA CLI 打开工程并运行 DRC；存在违规时退出码为 1。"""
+    project = _load_project(project_path)
+    try:
+        result = run_drc(project.index_file)
+    except EdaCliError as exc:
+        raise click.ClickException(str(exc)) from exc
+
+    if as_json:
+        payload = {
+            "project": project.name,
+            "board": result.board,
+            "pcb": result.pcb,
+            "passed": result.passed,
+            "details": result.details,
+        }
+        text = json.dumps(payload, ensure_ascii=False, indent=2)
+    else:
+        text = render_drc(project.name, result)
+
+    _emit(text, out)
+
+    if not result.passed:
+        raise click.exceptions.Exit(1)
+
+
+@main.command(name="eda-doctor")
+def eda_doctor_cmd() -> None:
+    """检查本机嘉立创 EDA CLI 是否可用以及编辑器连接状态。"""
+    try:
+        info = doctor()
+    except EdaCliError as exc:
+        raise click.ClickException(str(exc)) from exc
+    click.echo(json.dumps(info, ensure_ascii=False, indent=2))

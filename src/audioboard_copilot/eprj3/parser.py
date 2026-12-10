@@ -385,6 +385,7 @@ def _parse_pcb(path: Path, pcb_name: str) -> Pcb:
                 y=float(record.body.get("y") or 0),
                 rotation=float(rotation or 0),
                 layer=layer,
+                pad_count=len(record.body.get("pinSwapInfo") or {}),
             )
         )
         component_id_to_ref[record.id] = str(ref)

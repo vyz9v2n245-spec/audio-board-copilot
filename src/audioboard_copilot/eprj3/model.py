@@ -49,6 +49,7 @@ class PcbComponent:
     y: float
     rotation: float
     layer: str
+    pad_count: int = 0
 
 
 @dataclass
