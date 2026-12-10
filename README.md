@@ -66,7 +66,7 @@ $env:PYTHONPATH = "src"
 python -m audioboard_copilot selfcheck --fixtures fixtures
 ```
 
-自检会跑 3 个正常 spec、1 个故意失败 spec、spec diff、555 工程解析、30 条工程规则、BOM 和工程差异；全部通过时退出码 0。
+自检会跑 3 个正常 spec、1 个故意失败 spec、spec diff、555 工程解析、30 条工程规则、BOM、工程差异、HTML 报告和 SARIF 输出；全部通过时退出码 0。
 
 ## 持续集成
 

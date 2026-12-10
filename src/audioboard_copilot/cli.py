@@ -405,6 +405,25 @@ def selfcheck_cmd(fixtures: Path, with_eda: bool, out: Path | None) -> None:
             raise AssertionError("同一工程不应有差异")
         return "同一工程无差异"
 
+    def check_html() -> str:
+        project = load_eprj3(project_dir)
+        results = run_project_rules(project)
+        text = render_project_check_html(
+            project, results, build_fix_plan(results)
+        )
+        if "<!DOCTYPE html>" not in text:
+            raise AssertionError("HTML 报告不完整")
+        return "HTML 报告可生成"
+
+    def check_sarif() -> str:
+        project = load_eprj3(project_dir)
+        payload = json.loads(
+            render_project_check_sarif(project, run_project_rules(project))
+        )
+        if payload.get("version") != "2.1.0":
+            raise AssertionError("SARIF 版本不正确")
+        return "SARIF 2.1.0 可生成"
+
     def check_spec_diff() -> str:
         diff = diff_specs(
             load_spec(spec_dir / "case2_measurement.yaml"),
@@ -423,6 +442,8 @@ def selfcheck_cmd(fixtures: Path, with_eda: bool, out: Path | None) -> None:
     run_check("project:rules", check_project_rules)
     run_check("project:bom", check_bom)
     run_check("project:diff", check_project_diff)
+    run_check("report:html", check_html)
+    run_check("report:sarif", check_sarif)
 
     if with_eda:
         def check_eda() -> str:

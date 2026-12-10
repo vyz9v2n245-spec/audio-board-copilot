@@ -42,7 +42,7 @@
 - [x] 工程检查报告：规则结果与真实工程数据对应
 - [x] `drc` 命令：真实 DRC 违规项输出与退出码，支持 `--all-boards`
 - [x] EDA 集成测试：本机 4.1.126 实测 DRC PASS
-- [x] `selfcheck` 一键自检：spec、工程规则、BOM、差异全部通过
+- [x] `selfcheck` 一键自检：spec、工程规则、BOM、差异、HTML/SARIF 报告全部通过
 
 ## 阶段 2 验收（已完成）
 
