@@ -1,0 +1,65 @@
+import copy
+from pathlib import Path
+
+from audioboard_copilot.eprj3 import load_eprj3
+from audioboard_copilot.rules import RuleStatus, run_project_rules
+
+FIXTURE = (
+    Path(__file__).resolve().parents[1] / "fixtures" / "eprj3" / "555呼吸灯板"
+)
+
+
+def _results(project):
+    return {result.rule_id: result for result in run_project_rules(project)}
+
+
+def test_project_rules_pass() -> None:
+    results = run_project_rules(load_eprj3(FIXTURE))
+    assert len(results) == 7
+    assert all(result.status is not RuleStatus.FAIL for result in results)
+
+
+def test_missing_decoupling_fails_p02() -> None:
+    project = copy.deepcopy(load_eprj3(FIXTURE))
+    page = project.pages[0]
+    page.components = [component for component in page.components if component.ref != "C1"]
+    assert _results(project)["P02"].status is RuleStatus.FAIL
+
+
+def test_pcb_reference_mismatch_fails_p04() -> None:
+    project = copy.deepcopy(load_eprj3(FIXTURE))
+    pcb = project.pcbs[0]
+    pcb.components = [component for component in pcb.components if component.ref != "R7"]
+    assert _results(project)["P04"].status is RuleStatus.FAIL
+
+
+def test_missing_net_on_pcb_fails_p05() -> None:
+    project = copy.deepcopy(load_eprj3(FIXTURE))
+    pcb = project.pcbs[0]
+    for pads in pcb.pad_nets.values():
+        for pad, net in list(pads.items()):
+            if net == "BAT_P":
+                del pads[pad]
+    pcb.tracks_by_net.pop("BAT_P", None)
+    assert _results(project)["P05"].status is RuleStatus.FAIL
+
+
+def test_single_pin_net_fails_p03() -> None:
+    project = copy.deepcopy(load_eprj3(FIXTURE))
+    project.pages[0].nets["ORPHAN"] = ["R9.1 1"]
+    assert _results(project)["P03"].status is RuleStatus.FAIL
+
+
+def test_missing_outline_fails_p06() -> None:
+    project = copy.deepcopy(load_eprj3(FIXTURE))
+    project.pcbs[0].outline_mm = None
+    assert _results(project)["P06"].status is RuleStatus.FAIL
+
+
+def test_power_on_ground_fails_p07() -> None:
+    project = copy.deepcopy(load_eprj3(FIXTURE))
+    page = project.pages[0]
+    u1 = next(component for component in page.components if component.ref == "U1")
+    vdd = next(pin for pin in u1.pins if pin.name == "VDD")
+    vdd.net = "GND"
+    assert _results(project)["P07"].status is RuleStatus.FAIL

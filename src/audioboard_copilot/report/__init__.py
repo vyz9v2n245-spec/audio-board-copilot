@@ -1,6 +1,12 @@
 """报告层：Markdown 摘要与检查报告。"""
 
-from .eprj3 import render_project
+from .eprj3 import render_project, render_project_check
 from .markdown import file_sha256, render_check, render_inspect
 
-__all__ = ["file_sha256", "render_check", "render_inspect", "render_project"]
+__all__ = [
+    "file_sha256",
+    "render_check",
+    "render_inspect",
+    "render_project",
+    "render_project_check",
+]

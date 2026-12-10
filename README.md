@@ -16,8 +16,9 @@
 - 8 条 spec 级规则，输出 PASS / FAIL / UNKNOWN 与可追溯依据
 - `inspect` / `check` / `diff` 三个命令
 - 3 个场景案例 + 1 个故意失败案例
-- 21 个自动化测试
+- 30 个自动化测试
 - `.eprj3` 解析器：工程索引、器件/BOM、引脚网络、PCB 概况
+- 工程级规则 7 条：BOM、去耦、单引脚网络、原理图/PCB 一致性、板框、电源对地短路
 - 官方 555 呼吸灯练习：EDA CLI 建工程 → 原理图 → PCB → DRC 0 违规 → BOM/Gerber 导出
 
 未开始：
@@ -59,6 +60,7 @@ python -m pytest -q
 | `check` | 跑 8 条规则，输出 PASS/FAIL/UNKNOWN 报告 | 存在 FAIL 时退出码为 1 |
 | `diff` | 比较两份 spec 的器件、电源轨、接口差异 | 始终退出码 0 |
 | `project` | 解析嘉立创 EDA `.eprj3` 工程，输出器件、网络与 PCB 摘要 | 工程非法时报错退出 |
+| `check-project` | 对 `.eprj3` 工程跑工程级规则，输出 PASS/FAIL/UNKNOWN | 存在 FAIL 时退出码为 1 |
 
 所有命令都支持 `--json` 和 `--out <文件>`。
 
@@ -150,6 +152,15 @@ abcopilot project fixtures/eprj3/555呼吸灯板 --json
 - 11 个网络及每个网络的引脚（如 `BAT_P` 包含 `U1.8 VDD`、`U2.5 BAT`）
 - PCB 概况：172 段走线、15 个过孔、板框 49.53 × 55.88 mm
 
+### 用工具检查这个工程
+
+```powershell
+abcopilot check-project fixtures/eprj3/555呼吸灯板
+abcopilot check-project fixtures/eprj3/555呼吸灯板 --json
+```
+
+预期：7 条工程级规则全部 PASS，退出码 0；有 FAIL 时退出码 1。
+
 ## 规则表（v0.1）
 
 | 规则 | 内容 | 判据 |
@@ -164,6 +175,20 @@ abcopilot project fixtures/eprj3/555呼吸灯板 --json
 | R08 | 麦克风偏置与配置 | 模拟麦偏置在要求范围内；数字麦声明 L/R 选通 |
 
 规则只依赖 spec 声明，不依赖 `.eprj3` 工程，因此可以在画板之前先做一轮约束检查。
+
+### 工程级规则（直接读 `.eprj3`）
+
+| 规则 | 内容 | 判据 |
+|---|---|---|
+| P01 | BOM 完整性 | 位号唯一，供应商编号与封装齐全 |
+| P02 | 电源脚去耦 | 每个 IC 电源脚所在网络都有电容接到 GND |
+| P03 | 单引脚网络 | 非地网络至少连接 2 个引脚 |
+| P04 | 原理图/PCB 器件一致性 | 两边位号集合一致（单页 + 单 PCB） |
+| P05 | 原理图/PCB 网络一致性 | 原理图网络都出现在 PCB 焊盘/走线中 |
+| P06 | 板框存在性 | 每个 PCB 都有板框尺寸 |
+| P07 | 电源对地短路 | 电源脚没有被直接连到地网络 |
+
+P02 只核对“同一网络内是否有电容到 GND”，不分析磁珠/电感分隔后的去耦拓扑；P04/P05 目前只支持单页原理图 + 单 PCB 的逐板核对。
 
 ## spec 写法
 
@@ -223,12 +248,12 @@ audio-board-copilot/
 │  ├─ diff.py             # spec 差异
 │  ├─ spec/               # spec 模型与加载
 │  ├─ eprj3/              # .eprj3 工程解析（索引/原理图/PCB）
-│  ├─ rules/              # 8 条规则
+│  ├─ rules/              # 8 条 spec 规则 + 7 条工程规则
 │  └─ report/             # Markdown 报告
 ├─ fixtures/
 │  ├─ specs/              # 3 个场景案例 + 1 个故意失败案例
 │  └─ eprj3/555呼吸灯板/  # 自制的 EDA CLI 练习工程
-└─ tests/                 # 21 个测试
+└─ tests/                 # 30 个测试
 ```
 
 ## 可复现设计
@@ -244,7 +269,7 @@ audio-board-copilot/
 | 阶段 | 内容 | 状态 |
 |---|---|---|
 | 0. 骨架 | spec v0.1、8 条 spec 级规则、3 个案例、CLI、官方 555 练习 | 已完成 |
-| 1. EDA 接入 | `.eprj3` 解析（器件/网络/BOM/PCB 概况）已完成；CLI 封装、DRC 未开始 | 进行中 |
+| 1. EDA 接入 | `.eprj3` 解析与工程级检查已完成；CLI 封装、DRC 未开始 | 进行中 |
 | 2. 规则扩展 | 模拟/数字分区、地、时钟、过孔、DFM 等 12 条目标规则 | 未开始 |
 | 3. 交付 | 完整 README/验收表、演示视频、提交材料 | 未开始 |
 

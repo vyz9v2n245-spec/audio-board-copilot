@@ -1,8 +1,9 @@
-"""`.eprj3` 工程摘要报告。"""
+"""`.eprj3` 工程摘要与检查报告。"""
 
 from __future__ import annotations
 
 from ..eprj3 import Eprj3Project
+from ..rules import RuleResult, RuleStatus
 
 
 def render_project(project: Eprj3Project) -> str:
@@ -79,5 +80,56 @@ def render_project(project: Eprj3Project) -> str:
             lines += ["", "### 走线分布", "", "| 网络 | 走线段数 |", "|---|---|"]
             for net, count in pcb.tracks_by_net.items():
                 lines.append(f"| {net} | {count} |")
+
+    return "\n".join(lines)
+
+
+def render_project_check(project: Eprj3Project, results: list[RuleResult]) -> str:
+    counts = {status: 0 for status in RuleStatus}
+    for result in results:
+        counts[result.status] += 1
+
+    fail_count = counts[RuleStatus.FAIL]
+    unknown_count = counts[RuleStatus.UNKNOWN]
+    if fail_count:
+        conclusion = f"不通过：{fail_count} 条 FAIL"
+    elif unknown_count:
+        conclusion = f"通过：{unknown_count} 条 UNKNOWN 需要人工确认"
+    else:
+        conclusion = "通过：全部规则 PASS"
+
+    lines = [
+        f"# 工程检查报告：{project.name}",
+        "",
+        f"- 索引：{project.index_file}",
+        f"- 原理图页：{len(project.pages)}，PCB：{len(project.pcbs)}",
+        f"- 规则：{len(results)} 条，PASS {counts[RuleStatus.PASS]}，"
+        f"FAIL {counts[RuleStatus.FAIL]}，UNKNOWN {counts[RuleStatus.UNKNOWN]}",
+        f"- 结论：{conclusion}",
+        "",
+        "## 规则结果",
+        "",
+        "| 规则 | 标题 | 结果 | 说明 |",
+        "|---|---|---|---|",
+    ]
+    for result in results:
+        lines.append(
+            f"| {result.rule_id} | {result.title} | {result.status.value} | "
+            f"{result.message} |"
+        )
+
+    lines += ["", "## 规则详情"]
+    for result in results:
+        lines += ["", f"### {result.rule_id} {result.title} — {result.status.value}", ""]
+        lines.append(result.message)
+        if result.evidence:
+            lines.append("")
+            for item in result.evidence:
+                lines.append(f"- {item}")
+
+    if project.warnings:
+        lines += ["", "## 工程警告", ""]
+        for warning in project.warnings:
+            lines.append(f"- {warning}")
 
     return "\n".join(lines)

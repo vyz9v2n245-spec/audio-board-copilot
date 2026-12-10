@@ -62,3 +62,22 @@ def test_project_eprj3_json() -> None:
     assert result.exit_code == 0
     assert '"supplier_part": "C7707"' in result.output
     assert '"outline_mm"' in result.output
+
+
+def test_check_project_ok() -> None:
+    project_dir = (
+        Path(__file__).resolve().parents[1] / "fixtures" / "eprj3" / "555呼吸灯板"
+    )
+    result = CliRunner().invoke(main, ["check-project", str(project_dir)])
+    assert result.exit_code == 0
+    assert "全部规则 PASS" in result.output
+
+
+def test_check_project_json() -> None:
+    project_dir = (
+        Path(__file__).resolve().parents[1] / "fixtures" / "eprj3" / "555呼吸灯板"
+    )
+    result = CliRunner().invoke(main, ["check-project", str(project_dir), "--json"])
+    assert result.exit_code == 0
+    assert '"P02"' in result.output
+    assert '"PASS"' in result.output

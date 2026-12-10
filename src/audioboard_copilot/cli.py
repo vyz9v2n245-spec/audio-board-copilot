@@ -12,8 +12,8 @@ import click
 from . import __version__
 from .diff import diff_specs, render_diff_text
 from .eprj3 import Eprj3Error, load_eprj3
-from .report import render_check, render_inspect, render_project
-from .rules import RuleStatus, run_all_rules
+from .report import render_check, render_inspect, render_project, render_project_check
+from .rules import RuleStatus, run_all_rules, run_project_rules
 from .spec import BoardSpec, SpecError, load_spec
 
 SPEC_ARG = click.Path(exists=True, dir_okay=False, path_type=Path)
@@ -153,3 +153,41 @@ def project_cmd(project_path: Path, as_json: bool, out: Path | None) -> None:
     else:
         text = render_project(project)
     _emit(text, out)
+
+
+@main.command(name="check-project")
+@click.argument("project_path", type=PROJECT_ARG)
+@click.option("--json", "as_json", is_flag=True, help="以 JSON 输出")
+@OUT_OPTION
+def check_project_cmd(project_path: Path, as_json: bool, out: Path | None) -> None:
+    """对 `.eprj3` 工程跑工程级规则；存在 FAIL 时退出码为 1。"""
+    project = _load_project(project_path)
+    results = run_project_rules(project)
+
+    if as_json:
+        counts = {status.value: 0 for status in RuleStatus}
+        for result in results:
+            counts[result.status.value] += 1
+        payload = {
+            "project": project.name,
+            "index": str(project.index_file),
+            "summary": counts,
+            "results": [
+                {
+                    "rule_id": result.rule_id,
+                    "title": result.title,
+                    "status": result.status.value,
+                    "message": result.message,
+                    "evidence": list(result.evidence),
+                }
+                for result in results
+            ],
+        }
+        text = json.dumps(payload, ensure_ascii=False, indent=2)
+    else:
+        text = render_project_check(project, results)
+
+    _emit(text, out)
+
+    if any(result.status is RuleStatus.FAIL for result in results):
+        raise click.exceptions.Exit(1)
