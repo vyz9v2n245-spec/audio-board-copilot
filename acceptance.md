@@ -20,7 +20,7 @@
 - [x] 8 条 spec 级规则，PASS/FAIL/UNKNOWN + 依据
 - [x] `inspect`、`check`、`diff` 三个命令
 - [x] 3 个场景案例 + 1 个故意失败案例
-- [x] 自动化测试通过（96 个默认运行 + 1 个 EDA 集成测试）
+- [x] 自动化测试通过（98 个默认运行 + 1 个 EDA 集成测试）
 - [ ] 推送到 GitHub 公开仓库
 - [x] 安装嘉立创 EDA 专业版 4.1.126（满足 4.1.70+）
 - [x] 跑通官方练习：锂电池 + Type-C 充电的 555 呼吸灯板
@@ -70,6 +70,7 @@
 - [x] 有源晶振豁免：带电源脚的晶振不再要求负载电容
 - [x] 修复建议：每条 FAIL 输出可执行建议与证据，不自动改工程
 - [x] HTML 报告：`check-project --format html` 自包含报告（示例 `docs/report_sample.html`）
+- [x] SARIF 输出：`check-project --format sarif`，可接 GitHub Code Scanning / CI
 - [x] Agent 接入：最小 MCP stdio 服务（`mcp` 命令）+ Agent Skill 说明
 - [x] 演示脚本：`docs/demo.md`（分镜、命令、FAIL/PASS 复现）
 

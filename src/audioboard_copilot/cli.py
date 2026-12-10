@@ -25,6 +25,7 @@ from .report import (
     render_project,
     render_project_check,
     render_project_check_html,
+    render_project_check_sarif,
     render_project_diff,
 )
 from .rules import RuleStatus, run_all_rules, run_project_rules
@@ -177,18 +178,18 @@ def project_cmd(project_path: Path, as_json: bool, out: Path | None) -> None:
 @click.option(
     "--format",
     "fmt",
-    type=click.Choice(["md", "html"]),
+    type=click.Choice(["md", "html", "sarif"]),
     default="md",
     show_default=True,
-    help="报告格式：Markdown 或自包含 HTML",
+    help="报告格式：Markdown、自包含 HTML 或 SARIF",
 )
 @OUT_OPTION
 def check_project_cmd(
     project_path: Path, as_json: bool, fmt: str, out: Path | None
 ) -> None:
     """对 `.eprj3` 工程跑工程级规则；存在 FAIL 时退出码为 1。"""
-    if as_json and fmt == "html":
-        raise click.UsageError("--json 与 --format html 不能同时使用")
+    if as_json and fmt != "md":
+        raise click.UsageError("--json 不能与 --format html/sarif 同时使用")
     project = _load_project(project_path)
     results = run_project_rules(project)
     fix_plan = build_fix_plan(results)
@@ -216,6 +217,8 @@ def check_project_cmd(
         text = json.dumps(payload, ensure_ascii=False, indent=2)
     elif fmt == "html":
         text = render_project_check_html(project, results, fix_plan)
+    elif fmt == "sarif":
+        text = render_project_check_sarif(project, results)
     else:
         text = render_project_check(project, results, fix_plan)
 

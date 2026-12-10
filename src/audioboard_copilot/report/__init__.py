@@ -10,6 +10,7 @@ from .eprj3 import (
 )
 from .html import render_project_check_html
 from .markdown import file_sha256, render_check, render_inspect
+from .sarif import render_project_check_sarif
 
 __all__ = [
     "file_sha256",
@@ -22,5 +23,6 @@ __all__ = [
     "render_project",
     "render_project_check",
     "render_project_check_html",
+    "render_project_check_sarif",
     "render_project_diff",
 ]

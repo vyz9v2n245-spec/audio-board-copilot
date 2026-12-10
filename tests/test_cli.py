@@ -106,3 +106,49 @@ def test_check_project_json_and_html_conflict() -> None:
     )
     assert result.exit_code != 0
     assert "--json" in result.output
+
+
+def test_check_project_sarif() -> None:
+    import json
+
+    project_dir = (
+        Path(__file__).resolve().parents[1] / "fixtures" / "eprj3" / "555呼吸灯板"
+    )
+    result = CliRunner().invoke(
+        main, ["check-project", str(project_dir), "--format", "sarif"]
+    )
+    assert result.exit_code == 0
+    payload = json.loads(result.output)
+    assert payload["version"] == "2.1.0"
+    rule_ids = {
+        rule["id"] for rule in payload["runs"][0]["tool"]["driver"]["rules"]
+    }
+    assert {"P02", "A06"} <= rule_ids
+    assert payload["runs"][0]["invocations"][0]["executionSuccessful"] is True
+
+
+def test_sarif_fail_level() -> None:
+    import json
+
+    from audioboard_copilot.eprj3 import load_eprj3
+    from audioboard_copilot.report.sarif import render_project_check_sarif
+    from audioboard_copilot.rules import RuleResult, RuleStatus
+
+    project_dir = (
+        Path(__file__).resolve().parents[1] / "fixtures" / "eprj3" / "555呼吸灯板"
+    )
+    project = load_eprj3(project_dir)
+    results = [
+        RuleResult(
+            rule_id="P18",
+            title="走线宽度 DFM",
+            status=RuleStatus.FAIL,
+            message="发现 1 段走线过窄",
+            evidence=("PCB_555: NET_OUT 线宽 0.076 mm < 0.15 mm",),
+        )
+    ]
+    payload = json.loads(render_project_check_sarif(project, results))
+    entry = payload["runs"][0]["results"][0]
+    assert entry["ruleId"] == "P18"
+    assert entry["level"] == "error"
+    assert payload["runs"][0]["invocations"][0]["executionSuccessful"] is False
