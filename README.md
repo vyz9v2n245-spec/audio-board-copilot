@@ -16,10 +16,10 @@
 - 8 条 spec 级规则，输出 PASS / FAIL / UNKNOWN 与可追溯依据
 - `inspect` / `check` / `diff` 三个命令
 - 3 个场景案例 + 1 个故意失败案例
-- 57 个测试（+1 个需本机 EDA 的集成测试）
+- 59 个测试（+1 个需本机 EDA 的集成测试）
 - `.eprj3` 解析器：工程索引、器件/BOM、引脚网络、PCB 概况
 - 多板/多页：按板分组核对原理图与 PCB
-- 工程级规则 14 条：BOM、去耦、单引脚网络、原理图/PCB 一致性、板框、电源短路、焊盘数、电源脚悬空、布线完整性、USB 差分、连接器地、I2S 总线、过孔 DFM
+- 工程级规则 15 条：BOM、去耦、单引脚网络、原理图/PCB 一致性、板框、电源短路、焊盘数、电源脚悬空、布线完整性、USB 差分、连接器地、I2S 总线、过孔 DFM、晶振负载电容
 - BOM 导出：按供应商编号合并，输出 CSV / Markdown
 - 工程差异：换料后对比器件、网络与 PCB 统计
 - EDA CLI 封装与 DRC 集成：真实打开工程、跑 DRC、自动关闭会话
@@ -63,7 +63,7 @@ $env:PYTHONPATH = "src"
 python -m audioboard_copilot selfcheck --fixtures fixtures
 ```
 
-自检会跑 3 个正常 spec、1 个故意失败 spec、spec diff、555 工程解析、14 条工程规则、BOM 和工程差异；全部通过时退出码 0。
+自检会跑 3 个正常 spec、1 个故意失败 spec、spec diff、555 工程解析、15 条工程规则、BOM 和工程差异；全部通过时退出码 0。
 
 ## 持续集成
 
@@ -252,8 +252,9 @@ abcopilot project-diff 旧工程目录 新工程目录 --json
 | P12 | 连接器地引脚 | 连接器的 GND/EH/SHIELD 引脚必须接到地网络 |
 | P13 | I2S 总线完整性 | 拆分后的 I2S 网络必须同时有时钟和数据 |
 | P14 | 过孔 DFM | 钻孔 ≥0.3 mm、外径 ≥0.6 mm、环宽 ≥0.13 mm |
+| P15 | 晶振负载电容 | 晶振两端网络都要有电容到 GND |
 
-P02 只核对“同一网络内是否有电容到 GND”，不分析磁珠/电感分隔后的去耦拓扑；P13 在工程只有一个 I2S 总线占位网络时跳过。
+P02 只核对“同一网络内是否有电容到 GND”，不分析磁珠/电感分隔后的去耦拓扑；P13 在工程只有一个 I2S 总线占位网络时跳过；P15 在工程没有晶振时跳过。
 
 ## spec 写法
 
@@ -314,12 +315,12 @@ audio-board-copilot/
 │  ├─ spec/               # spec 模型与加载
 │  ├─ eprj3/              # .eprj3 工程解析（索引/原理图/PCB）
 │  ├─ eda/                # lceda-pro CLI 封装与 DRC
-│  ├─ rules/              # 8 条 spec 规则 + 14 条工程规则
+│  ├─ rules/              # 8 条 spec 规则 + 15 条工程规则
 │  └─ report/             # Markdown / CSV 报告
 ├─ fixtures/
 │  ├─ specs/              # 3 个场景案例 + 1 个故意失败案例
 │  └─ eprj3/555呼吸灯板/  # 自制的 EDA CLI 练习工程
-└─ tests/                 # 57 个测试 + 1 个集成测试
+└─ tests/                 # 59 个测试 + 1 个集成测试
 ```
 
 ## 可复现设计

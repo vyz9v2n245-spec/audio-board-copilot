@@ -29,6 +29,7 @@ I2S_NET_PATTERN = re.compile(
 )
 I2S_CLOCK_PATTERN = re.compile(r"BCLK|LRCLK|MCLK|SCK|WS", re.IGNORECASE)
 I2S_DATA_PATTERN = re.compile(r"SDIN|SDOUT|SDATA|DIN|DOUT|SD_?IN|SD_?OUT", re.IGNORECASE)
+CRYSTAL_PATTERN = re.compile(r"XTAL|CRYSTAL|晶振|OSC", re.IGNORECASE)
 
 
 def _is_ground_net(net: str) -> bool:
@@ -681,6 +682,64 @@ def rule_p14_via_dfm(project: Eprj3Project) -> RuleResult:
     )
 
 
+def rule_p15_crystal_load_caps(project: Eprj3Project) -> RuleResult:
+    issues: list[str] = []
+    checked = 0
+    for page in project.pages:
+        capacitors = [
+            component
+            for component in page.components
+            if _is_capacitor(component.ref) and len(component.pins) >= 2
+        ]
+        for component in page.components:
+            if not (
+                CRYSTAL_PATTERN.search(component.name)
+                or CRYSTAL_PATTERN.search(component.ref)
+            ):
+                continue
+            checked += 1
+            nets = {
+                pin.net
+                for pin in component.pins
+                if pin.net and not _is_ground_net(pin.net)
+            }
+            if len(nets) < 2:
+                issues.append(f"{component.ref}: 晶振有效网络少于 2 个")
+            for net in sorted(nets):
+                has_cap = False
+                for capacitor in capacitors:
+                    cap_nets = {pin.net for pin in capacitor.pins if pin.net}
+                    if net in cap_nets and any(
+                        _is_ground_net(cap_net) for cap_net in cap_nets
+                    ):
+                        has_cap = True
+                        break
+                if not has_cap:
+                    issues.append(f"{component.ref}: {net} 缺少负载电容到 GND")
+
+    if not checked:
+        return RuleResult(
+            rule_id="P15",
+            title="晶振负载电容",
+            status=RuleStatus.PASS,
+            message="工程内没有识别到晶振，跳过检查",
+        )
+    if issues:
+        return RuleResult(
+            rule_id="P15",
+            title="晶振负载电容",
+            status=RuleStatus.FAIL,
+            message=f"发现 {len(issues)} 处晶振负载电容问题",
+            evidence=tuple(issues),
+        )
+    return RuleResult(
+        rule_id="P15",
+        title="晶振负载电容",
+        status=RuleStatus.PASS,
+        message=f"{checked} 个晶振的两端均有负载电容到 GND",
+    )
+
+
 PROJECT_RULES = [
     rule_p01_bom_completeness,
     rule_p02_decoupling,
@@ -696,6 +755,7 @@ PROJECT_RULES = [
     rule_p12_connector_ground,
     rule_p13_i2s_bus,
     rule_p14_via_dfm,
+    rule_p15_crystal_load_caps,
 ]
 
 

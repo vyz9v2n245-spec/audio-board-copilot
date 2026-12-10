@@ -1,7 +1,7 @@
 import copy
 from pathlib import Path
 
-from audioboard_copilot.eprj3 import load_eprj3
+from audioboard_copilot.eprj3 import PinInfo, SchematicComponent, load_eprj3
 from audioboard_copilot.rules import RuleStatus, run_project_rules
 
 FIXTURE = (
@@ -15,7 +15,7 @@ def _results(project):
 
 def test_project_rules_pass() -> None:
     results = run_project_rules(load_eprj3(FIXTURE))
-    assert len(results) == 14
+    assert len(results) == 15
     assert all(result.status is not RuleStatus.FAIL for result in results)
 
 
@@ -112,7 +112,7 @@ def test_multi_board_groups_are_compared() -> None:
     project.pcbs.append(pcb)
 
     results = _results(project)
-    for rule_id in ("P04", "P05", "P08", "P10", "P11", "P12", "P13", "P14"):
+    for rule_id in ("P04", "P05", "P08", "P10", "P11", "P12", "P13", "P14", "P15"):
         assert results[rule_id].status is RuleStatus.PASS
 
 
@@ -171,3 +171,65 @@ def test_via_too_small_fails_p14() -> None:
     project = copy.deepcopy(load_eprj3(FIXTURE))
     project.pcbs[0].vias[0].hole_mil = 6.0
     assert _results(project)["P14"].status is RuleStatus.FAIL
+
+
+def _test_component(ref: str, name: str, pins: list[PinInfo]) -> SchematicComponent:
+    return SchematicComponent(
+        ref=ref,
+        name=name,
+        symbol=None,
+        footprint="TEST",
+        supplier_part="C0",
+        manufacturer=None,
+        manufacturer_part=None,
+        x=0,
+        y=0,
+        rotation=0,
+        pins=pins,
+    )
+
+
+def _add_crystal(project) -> None:
+    project.pages[0].components.extend(
+        [
+            _test_component(
+                "Y1",
+                "16MHz Crystal",
+                [
+                    PinInfo("1", "XIN", net="XTAL_IN"),
+                    PinInfo("2", "XOUT", net="XTAL_OUT"),
+                ],
+            ),
+            _test_component(
+                "C6",
+                "12pF",
+                [
+                    PinInfo("1", "1", net="XTAL_IN"),
+                    PinInfo("2", "2", net="GND"),
+                ],
+            ),
+            _test_component(
+                "C7",
+                "12pF",
+                [
+                    PinInfo("1", "1", net="XTAL_OUT"),
+                    PinInfo("2", "2", net="GND"),
+                ],
+            ),
+        ]
+    )
+
+
+def test_crystal_with_load_caps_passes_p15() -> None:
+    project = copy.deepcopy(load_eprj3(FIXTURE))
+    _add_crystal(project)
+    assert _results(project)["P15"].status is RuleStatus.PASS
+
+
+def test_crystal_missing_load_cap_fails_p15() -> None:
+    project = copy.deepcopy(load_eprj3(FIXTURE))
+    _add_crystal(project)
+    project.pages[0].components = [
+        component for component in project.pages[0].components if component.ref != "C7"
+    ]
+    assert _results(project)["P15"].status is RuleStatus.FAIL
