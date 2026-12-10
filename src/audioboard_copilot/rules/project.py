@@ -348,6 +348,46 @@ def rule_p09_power_pin_floating(project: Eprj3Project) -> RuleResult:
     )
 
 
+def rule_p10_routing_completeness(project: Eprj3Project) -> RuleResult:
+    if len(project.pages) != 1 or len(project.pcbs) != 1:
+        return RuleResult(
+            rule_id="P10",
+            title="布线完整性",
+            status=RuleStatus.UNKNOWN,
+            message="当前只支持单页原理图 + 单 PCB 的逐板核对",
+        )
+
+    page = project.pages[0]
+    pcb = project.pcbs[0]
+    if not page.nets:
+        return RuleResult(
+            rule_id="P10",
+            title="布线完整性",
+            status=RuleStatus.UNKNOWN,
+            message="原理图没有解析到网络，无法检查布线",
+        )
+
+    missing = [
+        net
+        for net in page.nets
+        if not _is_ground_net(net) and pcb.tracks_by_net.get(net, 0) == 0
+    ]
+    if missing:
+        return RuleResult(
+            rule_id="P10",
+            title="布线完整性",
+            status=RuleStatus.FAIL,
+            message=f"有 {len(missing)} 个非地网络没有走线",
+            evidence=tuple(sorted(missing)),
+        )
+    return RuleResult(
+        rule_id="P10",
+        title="布线完整性",
+        status=RuleStatus.PASS,
+        message="所有非地网络都有走线",
+    )
+
+
 PROJECT_RULES = [
     rule_p01_bom_completeness,
     rule_p02_decoupling,
@@ -358,6 +398,7 @@ PROJECT_RULES = [
     rule_p07_power_ground_short,
     rule_p08_pad_count,
     rule_p09_power_pin_floating,
+    rule_p10_routing_completeness,
 ]
 
 

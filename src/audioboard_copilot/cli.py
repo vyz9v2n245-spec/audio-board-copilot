@@ -10,10 +10,13 @@ from typing import Any
 import click
 
 from . import __version__
+from .bom import build_bom
 from .diff import diff_specs, render_diff_text
 from .eda import EdaCliError, doctor, run_drc
 from .eprj3 import Eprj3Error, load_eprj3
 from .report import (
+    render_bom_csv,
+    render_bom_markdown,
     render_check,
     render_drc,
     render_inspect,
@@ -198,6 +201,25 @@ def check_project_cmd(project_path: Path, as_json: bool, out: Path | None) -> No
 
     if any(result.status is RuleStatus.FAIL for result in results):
         raise click.exceptions.Exit(1)
+
+
+@main.command(name="bom")
+@click.argument("project_path", type=PROJECT_ARG)
+@click.option(
+    "--format",
+    "fmt",
+    type=click.Choice(["csv", "md"]),
+    default="csv",
+    show_default=True,
+    help="输出格式",
+)
+@OUT_OPTION
+def bom_cmd(project_path: Path, fmt: str, out: Path | None) -> None:
+    """从 `.eprj3` 工程汇总 BOM，输出 CSV 或 Markdown。"""
+    project = _load_project(project_path)
+    lines = build_bom(project)
+    text = render_bom_csv(lines) if fmt == "csv" else render_bom_markdown(lines)
+    _emit(text, out)
 
 
 @main.command(name="drc")

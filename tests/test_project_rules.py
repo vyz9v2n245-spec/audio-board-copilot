@@ -15,7 +15,7 @@ def _results(project):
 
 def test_project_rules_pass() -> None:
     results = run_project_rules(load_eprj3(FIXTURE))
-    assert len(results) == 9
+    assert len(results) == 10
     assert all(result.status is not RuleStatus.FAIL for result in results)
 
 
@@ -80,3 +80,9 @@ def test_power_pin_floating_fails_p09() -> None:
     vdd = next(pin for pin in u1.pins if pin.name == "VDD")
     vdd.net = None
     assert _results(project)["P09"].status is RuleStatus.FAIL
+
+
+def test_unrouted_net_fails_p10() -> None:
+    project = copy.deepcopy(load_eprj3(FIXTURE))
+    project.pcbs[0].tracks_by_net.pop("BAT_P", None)
+    assert _results(project)["P10"].status is RuleStatus.FAIL

@@ -16,9 +16,10 @@
 - 8 条 spec 级规则，输出 PASS / FAIL / UNKNOWN 与可追溯依据
 - `inspect` / `check` / `diff` 三个命令
 - 3 个场景案例 + 1 个故意失败案例
-- 38 个测试（37 个默认运行 + 1 个需本机 EDA 的集成测试）
+- 42 个测试（+1 个需本机 EDA 的集成测试）
 - `.eprj3` 解析器：工程索引、器件/BOM、引脚网络、PCB 概况
-- 工程级规则 9 条：BOM、去耦、单引脚网络、原理图/PCB 一致性、板框、电源短路、焊盘数、电源脚悬空
+- 工程级规则 10 条：BOM、去耦、单引脚网络、原理图/PCB 一致性、板框、电源短路、焊盘数、电源脚悬空、布线完整性
+- BOM 导出：按供应商编号合并，输出 CSV / Markdown
 - EDA CLI 封装与 DRC 集成：真实打开工程、跑 DRC、自动关闭会话
 - 官方 555 呼吸灯练习：EDA CLI 建工程 → 原理图 → PCB → DRC 0 违规 → BOM/Gerber 导出
 
@@ -62,6 +63,7 @@ python -m pytest -q
 | `diff` | 比较两份 spec 的器件、电源轨、接口差异 | 始终退出码 0 |
 | `project` | 解析嘉立创 EDA `.eprj3` 工程，输出器件、网络与 PCB 摘要 | 工程非法时报错退出 |
 | `check-project` | 对 `.eprj3` 工程跑工程级规则，输出 PASS/FAIL/UNKNOWN | 存在 FAIL 时退出码为 1 |
+| `bom` | 从 `.eprj3` 汇总 BOM，输出 CSV / Markdown | 工程非法时报错退出 |
 | `drc` | 调用嘉立创 EDA CLI 打开工程并跑 DRC | 存在违规时退出码为 1 |
 | `eda-doctor` | 检查本机 EDA CLI 与编辑器连接状态 | CLI 不可用时退出 |
 
@@ -180,6 +182,16 @@ abcopilot drc fixtures/eprj3/555呼吸灯板 --json
 - `drc` 输出板子 `555_breathing_led`、PCB `PCB_555`、结果 PASS、违规 0
 - 工具自己创建无头会话，跑完自动关闭；不会关闭你手动打开的窗口
 
+### 导出 BOM
+
+```powershell
+abcopilot bom fixtures/eprj3/555呼吸灯板
+abcopilot bom fixtures/eprj3/555呼吸灯板 --format md
+abcopilot bom fixtures/eprj3/555呼吸灯板 --out out/555_BOM.csv
+```
+
+CSV 表头兼容嘉立创下单习惯：`Comment, Designator, Footprint, LCSC Part #, Manufacturer, Manufacturer Part, Quantity`。相同供应商编号的器件会合并成一行，位号用逗号连接。
+
 ## 规则表（v0.1）
 
 | 规则 | 内容 | 判据 |
@@ -208,8 +220,9 @@ abcopilot drc fixtures/eprj3/555呼吸灯板 --json
 | P07 | 电源对地短路 | 电源脚没有被直接连到地网络 |
 | P08 | 封装焊盘数一致性 | 原理图引脚数与 PCB 焊盘数一致 |
 | P09 | IC 电源脚悬空 | 电源脚必须连接到网络 |
+| P10 | 布线完整性 | 非地网络必须至少有一段走线 |
 
-P02 只核对“同一网络内是否有电容到 GND”，不分析磁珠/电感分隔后的去耦拓扑；P04/P05/P08 目前只支持单页原理图 + 单 PCB 的逐板核对。
+P02 只核对“同一网络内是否有电容到 GND”，不分析磁珠/电感分隔后的去耦拓扑；P04/P05/P08/P10 目前只支持单页原理图 + 单 PCB 的逐板核对。
 
 ## spec 写法
 
@@ -270,12 +283,12 @@ audio-board-copilot/
 │  ├─ spec/               # spec 模型与加载
 │  ├─ eprj3/              # .eprj3 工程解析（索引/原理图/PCB）
 │  ├─ eda/                # lceda-pro CLI 封装与 DRC
-│  ├─ rules/              # 8 条 spec 规则 + 9 条工程规则
-│  └─ report/             # Markdown 报告
+│  ├─ rules/              # 8 条 spec 规则 + 10 条工程规则
+│  └─ report/             # Markdown / CSV 报告
 ├─ fixtures/
 │  ├─ specs/              # 3 个场景案例 + 1 个故意失败案例
 │  └─ eprj3/555呼吸灯板/  # 自制的 EDA CLI 练习工程
-└─ tests/                 # 38 个测试
+└─ tests/                 # 42 个测试 + 1 个集成测试
 ```
 
 ## 可复现设计
