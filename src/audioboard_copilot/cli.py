@@ -280,3 +280,119 @@ def eda_doctor_cmd() -> None:
     except EdaCliError as exc:
         raise click.ClickException(str(exc)) from exc
     click.echo(json.dumps(info, ensure_ascii=False, indent=2))
+
+
+@main.command(name="selfcheck")
+@click.option(
+    "--fixtures",
+    type=click.Path(exists=True, file_okay=False, path_type=Path),
+    default=Path("fixtures"),
+    show_default=True,
+    help="fixtures 目录",
+)
+@click.option("--with-eda", is_flag=True, help="额外跑真实 DRC（需要本机 EDA）")
+@OUT_OPTION
+def selfcheck_cmd(fixtures: Path, with_eda: bool, out: Path | None) -> None:
+    """对内置案例跑一遍完整自检，适合评委和 CI。"""
+    checks: list[tuple[str, str, str]] = []
+
+    def run_check(name: str, func) -> None:
+        try:
+            checks.append((name, "PASS", str(func())))
+        except Exception as exc:  # 自检要收集失败而不是中断
+            checks.append((name, "FAIL", f"{type(exc).__name__}: {exc}"))
+
+    spec_dir = fixtures / "specs"
+    project_dir = fixtures / "eprj3" / "555呼吸灯板"
+
+    def check_case(name: str) -> str:
+        spec = load_spec(spec_dir / f"{name}.yaml")
+        results = run_all_rules(spec)
+        failures = [result.rule_id for result in results if result.status is RuleStatus.FAIL]
+        if failures:
+            raise AssertionError(f"FAIL 规则: {', '.join(failures)}")
+        return f"{len(results)} 条规则通过"
+
+    def check_invalid() -> str:
+        spec = load_spec(spec_dir / "case1_invalid_level.yaml")
+        results = run_all_rules(spec)
+        failures = [result.rule_id for result in results if result.status is RuleStatus.FAIL]
+        if not failures:
+            raise AssertionError("预期 FAIL 没有出现")
+        return f"预期 FAIL: {', '.join(failures)}"
+
+    def check_project() -> str:
+        project = load_eprj3(project_dir)
+        if len(project.pages) != 1 or len(project.pcbs) != 1:
+            raise AssertionError("工程结构不符合预期")
+        return (
+            f"{len(project.pages[0].components)} 器件 / "
+            f"{len(project.pages[0].nets)} 网络 / {len(project.pcbs)} PCB"
+        )
+
+    def check_project_rules() -> str:
+        project = load_eprj3(project_dir)
+        results = run_project_rules(project)
+        failures = [result.rule_id for result in results if result.status is RuleStatus.FAIL]
+        if failures:
+            raise AssertionError(f"FAIL 规则: {', '.join(failures)}")
+        return f"{len(results)} 条工程规则通过"
+
+    def check_bom() -> str:
+        project = load_eprj3(project_dir)
+        lines = build_bom(project)
+        if not lines:
+            raise AssertionError("BOM 为空")
+        return f"{len(lines)} 行 BOM"
+
+    def check_project_diff() -> str:
+        project = load_eprj3(project_dir)
+        diff = diff_projects(project, project)
+        if diff.has_changes:
+            raise AssertionError("同一工程不应有差异")
+        return "同一工程无差异"
+
+    def check_spec_diff() -> str:
+        diff = diff_specs(
+            load_spec(spec_dir / "case2_measurement.yaml"),
+            load_spec(spec_dir / "case3_measurement_swap.yaml"),
+        )
+        if not diff:
+            raise AssertionError("case2 -> case3 应有差异")
+        return "有差异"
+
+    run_check("spec:check:case1", lambda: check_case("case1_validation"))
+    run_check("spec:check:case2", lambda: check_case("case2_measurement"))
+    run_check("spec:check:case3", lambda: check_case("case3_measurement_swap"))
+    run_check("spec:check:invalid", check_invalid)
+    run_check("spec:diff", check_spec_diff)
+    run_check("project:parse", check_project)
+    run_check("project:rules", check_project_rules)
+    run_check("project:bom", check_bom)
+    run_check("project:diff", check_project_diff)
+
+    if with_eda:
+        def check_eda() -> str:
+            result = run_drc(load_eprj3(project_dir).index_file)
+            if not result.passed:
+                raise AssertionError(f"DRC 违规 {len(result.details)} 项")
+            return f"DRC PASS（{result.board} / {result.pcb}）"
+
+        run_check("eda:drc", check_eda)
+
+    failed = sum(1 for _, status, _ in checks if status == "FAIL")
+    lines = [
+        "# 自检报告",
+        "",
+        "| 检查 | 结果 | 说明 |",
+        "|---|---|---|",
+    ]
+    for name, status, detail in checks:
+        lines.append(f"| {name} | {status} | {detail} |")
+    lines += [
+        "",
+        f"结论：{'全部通过' if not failed else f'{failed} 项失败'}",
+    ]
+    _emit("\n".join(lines), out)
+    if failed:
+        raise click.exceptions.Exit(1)

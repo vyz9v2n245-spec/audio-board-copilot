@@ -16,7 +16,7 @@
 - 8 条 spec 级规则，输出 PASS / FAIL / UNKNOWN 与可追溯依据
 - `inspect` / `check` / `diff` 三个命令
 - 3 个场景案例 + 1 个故意失败案例
-- 50 个测试（+1 个需本机 EDA 的集成测试）
+- 51 个测试（+1 个需本机 EDA 的集成测试）
 - `.eprj3` 解析器：工程索引、器件/BOM、引脚网络、PCB 概况
 - 多板/多页：按板分组核对原理图与 PCB
 - 工程级规则 12 条：BOM、去耦、单引脚网络、原理图/PCB 一致性、板框、电源短路、焊盘数、电源脚悬空、布线完整性、USB 差分、连接器地
@@ -56,6 +56,15 @@ $env:PYTHONPATH = "src"
 python -m pytest -q
 ```
 
+一键自检（评委/CI 用）：
+
+```powershell
+$env:PYTHONPATH = "src"
+python -m audioboard_copilot selfcheck --fixtures fixtures
+```
+
+自检会跑 3 个正常 spec、1 个故意失败 spec、spec diff、555 工程解析、12 条工程规则、BOM 和工程差异；全部通过时退出码 0。
+
 ## 三个命令
 
 | 命令 | 作用 | 失败行为 |
@@ -69,6 +78,7 @@ python -m pytest -q
 | `project-diff` | 比较两份 `.eprj3` 工程的器件、网络与 PCB 统计 | 工程非法时报错退出 |
 | `drc` | 调用嘉立创 EDA CLI 打开工程并跑 DRC | 存在违规时退出码为 1 |
 | `eda-doctor` | 检查本机 EDA CLI 与编辑器连接状态 | CLI 不可用时退出 |
+| `selfcheck` | 一条命令跑完 spec、工程、BOM、差异自检 | 有失败时退出码为 1 |
 
 所有命令都支持 `--json` 和 `--out <文件>`。
 
@@ -302,7 +312,7 @@ audio-board-copilot/
 ├─ fixtures/
 │  ├─ specs/              # 3 个场景案例 + 1 个故意失败案例
 │  └─ eprj3/555呼吸灯板/  # 自制的 EDA CLI 练习工程
-└─ tests/                 # 50 个测试 + 1 个集成测试
+└─ tests/                 # 51 个测试 + 1 个集成测试
 ```
 
 ## 可复现设计
