@@ -769,6 +769,14 @@ def rule_p15_crystal_load_caps(project: Eprj3Project) -> RuleResult:
                 or CRYSTAL_PATTERN.search(component.ref)
             ):
                 continue
+            # 有源晶振自带电源脚，不需要外部负载电容
+            if any(
+                pin.net
+                and not _is_ground_net(pin.net)
+                and _is_power_pin(pin.name)
+                for pin in component.pins
+            ):
+                continue
             checked += 1
             nets = {
                 pin.net
@@ -1208,11 +1216,11 @@ def rule_p24_ground_separation(project: Eprj3Project) -> RuleResult:
             nets = {pin.net for pin in component.pins if pin.net}
             if nets & analog and nets & digital:
                 name = component.name.upper()
-                if any(
+                if _is_capacitor(component.ref) or any(
                     token in name
                     for token in ("NETTIE", "NET TIE", "0R", "BEAD", "磁珠")
                 ):
-                    continue
+                    continue  # 电容/网络连接件/磁珠允许跨接地
                 issues.append(f"{component.ref} 同时连接模拟地与数字地")
 
     if not checked:
@@ -1235,6 +1243,563 @@ def rule_p24_ground_separation(project: Eprj3Project) -> RuleResult:
         title="模拟/数字地隔离",
         status=RuleStatus.PASS,
         message=f"{checked} 块板的模拟地与数字地未通过普通器件直接短接",
+    )
+
+
+AUDIO_PART_PATTERN = re.compile(
+    r"ADC|DAC|CODEC|音频|AUDIO|SOUND|OPA\d|OPAMP|运放|NE5532|LM358|TL07\d|TL08\d|"
+    r"PCM\d|ES9\d|ES8\d|WM8\d|WM9\d|AK4\d|AK5\d|CS4\d|CS5\d|MAX98\d|TLV320|"
+    r"MS4344|MCP6\d|NJM\d|ADA4\d",
+    re.IGNORECASE,
+)
+ANALOG_REGION_PART_PATTERN = re.compile(
+    r"ADC|DAC|CODEC|音频|AUDIO|SOUND|OPA|OPAMP|运放|AMP|MIC|PHONE|JACK|"
+    r"PCM\d|ES9|WM8|AK4|CS4|MAX98|TLV320|MS4344|NE5532|LM358|TL07|TL08",
+    re.IGNORECASE,
+)
+ANALOG_SUPPLY_PATTERN = re.compile(
+    r"^(AVDD|AVCC|VDDA|VDD_A|VCC_A|AV\+)", re.IGNORECASE
+)
+DIGITAL_SUPPLY_PATTERN = re.compile(
+    r"^(DVDD|DVCC|VDDIO|IOVDD|VDD_D|VCC_D|DV\+)", re.IGNORECASE
+)
+REFERENCE_PIN_PATTERN = re.compile(
+    r"^(VREF|VMID|VCOM|VBIAS|REFIO|REFIN|REFOUT)", re.IGNORECASE
+)
+GROUND_PIN_PATTERN = re.compile(
+    r"^(A?GND|D?GND|VSS|AVSS|DVSS|GROUND|0V)", re.IGNORECASE
+)
+ANALOG_NET_PATTERN = re.compile(
+    r"^(A(IN|OUT|GND|VDD|VCC|REF)|AGND|VREF|VMID|VCOM|VBIAS|"
+    r"MIC|LINE|PHONE|JACK|AUX|SIG)",
+    re.IGNORECASE,
+)
+DIGITAL_AGGRESSOR_PATTERN = re.compile(
+    r"I2S|BCLK|LRCLK|MCLK|SCK|SDATA|SDIN|SDOUT|WS|USB|DP|DN|SPI|MOSI|MISO|"
+    r"UART|TXD|RXD|CLK|SW|LX|PWM",
+    re.IGNORECASE,
+)
+MCU_PART_PATTERN = re.compile(
+    r"MCU|STM32|ESP32|ESP8266|CH340|CP210|FT232|FPGA|CPLD|单片机|主控|"
+    r"TYPE-?C|USB",
+    re.IGNORECASE,
+)
+DECOUPLING_DISTANCE_LIMIT_MM = 5.0
+I2S_LENGTH_SKEW_LIMIT_MM = 20.0
+
+
+def _is_audio_component(component) -> bool:
+    return bool(
+        AUDIO_PART_PATTERN.search(component.name or "")
+        or AUDIO_PART_PATTERN.search(component.ref or "")
+    )
+
+
+def _is_analog_component(component) -> bool:
+    if ANALOG_REGION_PART_PATTERN.search(component.name or ""):
+        return True
+    return any(
+        pin.net
+        and not _is_ground_net(pin.net)
+        and ANALOG_NET_PATTERN.search(pin.net)
+        for pin in component.pins
+    )
+
+
+def _is_digital_component(component) -> bool:
+    if MCU_PART_PATTERN.search(component.name or ""):
+        return True
+    return any(
+        pin.net
+        and DIGITAL_AGGRESSOR_PATTERN.search(pin.net)
+        for pin in component.pins
+    )
+
+
+def _has_ground_capacitor(net: str, capacitors) -> bool:
+    for capacitor in capacitors:
+        nets = {pin.net for pin in capacitor.pins if pin.net}
+        if net in nets and any(_is_ground_net(item) for item in nets):
+            return True
+    return False
+
+
+def _component_bbox(components, margin_mil: float):
+    xs = [component.x for component in components]
+    ys = [component.y for component in components]
+    for component in components:
+        for pad in component.pads:
+            xs.append(pad.x)
+            ys.append(pad.y)
+    return (
+        min(xs) - margin_mil,
+        min(ys) - margin_mil,
+        max(xs) + margin_mil,
+        max(ys) + margin_mil,
+    )
+
+
+def _segment_intersects_bbox(segment, bbox) -> bool:
+    x1, y1, x2, y2 = segment
+    min_x, min_y, max_x, max_y = bbox
+    if min_x <= x1 <= max_x and min_y <= y1 <= max_y:
+        return True
+    if min_x <= x2 <= max_x and min_y <= y2 <= max_y:
+        return True
+    edges = (
+        ((min_x, min_y), (max_x, min_y)),
+        ((max_x, min_y), (max_x, max_y)),
+        ((max_x, max_y), (min_x, max_y)),
+        ((min_x, max_y), (min_x, min_y)),
+    )
+    return any(
+        _segments_intersect((x1, y1), (x2, y2), start, end)
+        for start, end in edges
+    )
+
+
+def _point_in_bbox(point, bbox) -> bool:
+    return bbox[0] <= point[0] <= bbox[2] and bbox[1] <= point[1] <= bbox[3]
+
+
+def _component_in_bbox(component, bbox) -> bool:
+    if _point_in_bbox((component.x, component.y), bbox):
+        return True
+    return any(_point_in_bbox((pad.x, pad.y), bbox) for pad in component.pads)
+
+
+def _point_near_components(point, components, limit_mil: float) -> bool:
+    for component in components:
+        if math.hypot(point[0] - component.x, point[1] - component.y) <= limit_mil:
+            return True
+        for pad in component.pads:
+            if math.hypot(point[0] - pad.x, point[1] - pad.y) <= limit_mil:
+                return True
+    return False
+
+
+def rule_a01_decoupling_distance(project: Eprj3Project) -> RuleResult:
+    issues: list[str] = []
+    checked = 0
+    for board, (pages, pcbs) in sorted(_board_groups(project).items()):
+        if not pages or not pcbs:
+            continue
+        label = board or "未命名板"
+        components = [component for page in pages for component in page.components]
+        capacitors = [
+            component
+            for component in components
+            if _is_capacitor(component.ref) and len(component.pins) >= 2
+        ]
+        audio_components = [
+            component for component in components if _is_audio_component(component)
+        ]
+        for pcb in pcbs:
+            pcb_by_ref = {component.ref: component for component in pcb.components}
+            for component in audio_components:
+                pcb_component = pcb_by_ref.get(component.ref)
+                if pcb_component is None:
+                    continue
+                for pin in component.pins:
+                    if (
+                        not pin.net
+                        or _is_ground_net(pin.net)
+                        or not _is_power_pin(pin.name)
+                    ):
+                        continue
+                    cap_refs = {
+                        capacitor.ref
+                        for capacitor in capacitors
+                        if _has_ground_capacitor(pin.net, [capacitor])
+                    }
+                    if not cap_refs:
+                        continue  # 缺少去耦由 P02 负责
+                    checked += 1
+                    ic_pad = next(
+                        (
+                            pad
+                            for pad in pcb_component.pads
+                            if pad.number == pin.number and pad.net == pin.net
+                        ),
+                        None,
+                    )
+                    if ic_pad is None:
+                        ic_pad = next(
+                            (pad for pad in pcb_component.pads if pad.net == pin.net),
+                            None,
+                        )
+                    if ic_pad is None:
+                        continue
+                    nearest: float | None = None
+                    for cap_ref in cap_refs:
+                        cap_component = pcb_by_ref.get(cap_ref)
+                        if cap_component is None:
+                            continue
+                        for pad in cap_component.pads:
+                            if pad.net != pin.net:
+                                continue
+                            distance = math.hypot(
+                                pad.x - ic_pad.x, pad.y - ic_pad.y
+                            ) / MIL_PER_MM
+                            if nearest is None or distance < nearest:
+                                nearest = distance
+                    if (
+                        nearest is not None
+                        and nearest > DECOUPLING_DISTANCE_LIMIT_MM
+                    ):
+                        issues.append(
+                            f"{label}: {component.ref}.{pin.number} {pin.name}"
+                            f"（{pin.net}）最近去耦电容 {nearest:.2f} mm"
+                            f" > {DECOUPLING_DISTANCE_LIMIT_MM:.0f} mm"
+                        )
+
+    if not checked:
+        return RuleResult(
+            rule_id="A01",
+            title="音频电源就近去耦",
+            status=RuleStatus.PASS,
+            message="没有可检查的音频器件电源脚，跳过检查",
+        )
+    if issues:
+        return RuleResult(
+            rule_id="A01",
+            title="音频电源就近去耦",
+            status=RuleStatus.FAIL,
+            message=f"发现 {len(issues)} 个音频电源脚的去耦电容过远",
+            evidence=tuple(issues),
+        )
+    return RuleResult(
+        rule_id="A01",
+        title="音频电源就近去耦",
+        status=RuleStatus.PASS,
+        message=f"检查 {checked} 个音频电源脚，去耦电容均在 5 mm 内",
+    )
+
+
+def rule_a02_analog_digital_supply(project: Eprj3Project) -> RuleResult:
+    issues: list[str] = []
+    checked = 0
+    for page in project.pages:
+        for component in page.components:
+            if not _is_audio_component(component):
+                continue
+            analog_nets = {
+                pin.net
+                for pin in component.pins
+                if pin.net
+                and not _is_ground_net(pin.net)
+                and ANALOG_SUPPLY_PATTERN.match(pin.name.strip())
+            }
+            digital_nets = {
+                pin.net
+                for pin in component.pins
+                if pin.net
+                and not _is_ground_net(pin.net)
+                and DIGITAL_SUPPLY_PATTERN.match(pin.name.strip())
+            }
+            if not analog_nets or not digital_nets:
+                continue
+            checked += 1
+            shared = analog_nets & digital_nets
+            if shared:
+                issues.append(
+                    f"{component.ref}: 模拟电源与数字电源共用网络 "
+                    f"{', '.join(sorted(shared))}"
+                )
+
+    if not checked:
+        return RuleResult(
+            rule_id="A02",
+            title="AVDD/DVDD 电源分离",
+            status=RuleStatus.PASS,
+            message="没有同时标注 AVDD 与 DVDD 的音频器件，跳过检查",
+        )
+    if issues:
+        return RuleResult(
+            rule_id="A02",
+            title="AVDD/DVDD 电源分离",
+            status=RuleStatus.FAIL,
+            message=f"发现 {len(issues)} 个音频器件的模拟/数字电源未分离",
+            evidence=tuple(issues),
+        )
+    return RuleResult(
+        rule_id="A02",
+        title="AVDD/DVDD 电源分离",
+        status=RuleStatus.PASS,
+        message=f"{checked} 个音频器件的模拟电源与数字电源使用不同网络",
+    )
+
+
+def rule_a03_reference_decoupling(project: Eprj3Project) -> RuleResult:
+    issues: list[str] = []
+    checked = 0
+    for page in project.pages:
+        capacitors = [
+            component
+            for component in page.components
+            if _is_capacitor(component.ref) and len(component.pins) >= 2
+        ]
+        for component in page.components:
+            if not _is_audio_component(component):
+                continue
+            for pin in component.pins:
+                if not REFERENCE_PIN_PATTERN.match(pin.name.strip()):
+                    continue
+                checked += 1
+                if not pin.net:
+                    issues.append(
+                        f"{component.ref}.{pin.number} {pin.name} 悬空"
+                    )
+                    continue
+                if not _has_ground_capacitor(pin.net, capacitors):
+                    issues.append(
+                        f"{component.ref}.{pin.number} {pin.name}"
+                        f"（{pin.net}）没有去耦电容到地"
+                    )
+
+    if not checked:
+        return RuleResult(
+            rule_id="A03",
+            title="基准/偏置脚去耦",
+            status=RuleStatus.PASS,
+            message="音频器件没有 VREF/VMID/VCOM 等基准脚，跳过检查",
+        )
+    if issues:
+        return RuleResult(
+            rule_id="A03",
+            title="基准/偏置脚去耦",
+            status=RuleStatus.FAIL,
+            message=f"发现 {len(issues)} 个基准脚缺少去耦或悬空",
+            evidence=tuple(issues),
+        )
+    return RuleResult(
+        rule_id="A03",
+        title="基准/偏置脚去耦",
+        status=RuleStatus.PASS,
+        message=f"{checked} 个基准/偏置脚均有电容到地",
+    )
+
+
+def rule_a04_analog_ground_assignment(project: Eprj3Project) -> RuleResult:
+    issues: list[str] = []
+    checked = 0
+    for page in project.pages:
+        has_analog_ground = any(
+            net.upper().startswith(ANALOG_GROUND_PREFIX) for net in page.nets
+        )
+        if not has_analog_ground:
+            continue
+        for component in page.components:
+            if not _is_audio_component(component):
+                continue
+            has_analog_pin = any(
+                ANALOG_SUPPLY_PATTERN.match(pin.name.strip())
+                or REFERENCE_PIN_PATTERN.match(pin.name.strip())
+                for pin in component.pins
+            )
+            if not has_analog_pin:
+                continue
+            ground_nets = {
+                pin.net
+                for pin in component.pins
+                if pin.net and GROUND_PIN_PATTERN.match(pin.name.strip())
+            }
+            if not ground_nets:
+                continue
+            checked += 1
+            if not any(
+                net.upper().startswith(ANALOG_GROUND_PREFIX)
+                for net in ground_nets
+            ):
+                issues.append(
+                    f"{component.ref}: 模拟器件接地脚未接到 AGND"
+                    f"（当前 {', '.join(sorted(ground_nets))}）"
+                )
+
+    if not checked:
+        return RuleResult(
+            rule_id="A04",
+            title="模拟地归属",
+            status=RuleStatus.PASS,
+            message="工程未区分 AGND 或没有音频器件接地脚，跳过检查",
+        )
+    if issues:
+        return RuleResult(
+            rule_id="A04",
+            title="模拟地归属",
+            status=RuleStatus.FAIL,
+            message=f"发现 {len(issues)} 个音频器件接地归属错误",
+            evidence=tuple(issues),
+        )
+    return RuleResult(
+        rule_id="A04",
+        title="模拟地归属",
+        status=RuleStatus.PASS,
+        message=f"{checked} 个音频器件的接地脚均连接到 AGND",
+    )
+
+
+def rule_a05_i2s_routing(project: Eprj3Project) -> RuleResult:
+    issues: list[str] = []
+    checked = 0
+    for board, (pages, pcbs) in sorted(_board_groups(project).items()):
+        if not pages or not pcbs:
+            continue
+        label = board or "未命名板"
+        nets = {
+            net
+            for page in pages
+            for net in page.nets
+            if I2S_NET_PATTERN.search(net) and not _is_ground_net(net)
+        }
+        if len(nets) < 2:
+            continue
+        checked += 1
+        net_keys = {net.upper() for net in nets}
+        lengths: dict[str, float] = {}
+        for pcb in pcbs:
+            for track in pcb.tracks:
+                if track.net and track.net.upper() in net_keys:
+                    key = track.net.upper()
+                    lengths[key] = lengths.get(key, 0.0) + math.hypot(
+                        track.end_x - track.start_x,
+                        track.end_y - track.start_y,
+                    )
+        missing = sorted(net for net in nets if net.upper() not in lengths)
+        for net in missing:
+            issues.append(f"{label}: I2S 网络 {net} 没有走线")
+        if lengths and not missing:
+            # MCLK 是独立主时钟，不参与 BCLK/LRCLK/SDATA 的组内等长
+            skew_lengths = [
+                value for key, value in lengths.items() if "MCLK" not in key
+            ]
+            if len(skew_lengths) >= 2:
+                values = [value / MIL_PER_MM for value in skew_lengths]
+                skew = max(values) - min(values)
+                if skew > I2S_LENGTH_SKEW_LIMIT_MM:
+                    issues.append(
+                        f"{label}: I2S 网络长度差 {skew:.2f} mm"
+                        f" > {I2S_LENGTH_SKEW_LIMIT_MM:.0f} mm"
+                    )
+
+    if not checked:
+        return RuleResult(
+            rule_id="A05",
+            title="I2S 布线与等长",
+            status=RuleStatus.PASS,
+            message="未发现 I2S 总线，跳过检查",
+        )
+    if issues:
+        return RuleResult(
+            rule_id="A05",
+            title="I2S 布线与等长",
+            status=RuleStatus.FAIL,
+            message=f"发现 {len(issues)} 处 I2S 布线问题",
+            evidence=tuple(issues),
+        )
+    return RuleResult(
+        rule_id="A05",
+        title="I2S 布线与等长",
+        status=RuleStatus.PASS,
+        message=f"{checked} 块板的 I2S 网络均已布线且长度差不超过 20 mm",
+    )
+
+
+def rule_a06_analog_digital_partition(project: Eprj3Project) -> RuleResult:
+    issues: list[str] = []
+    checked = 0
+    for _board, (pages, pcbs) in sorted(_board_groups(project).items()):
+        if not pages or not pcbs:
+            continue
+        analog_refs = {
+            component.ref
+            for page in pages
+            for component in page.components
+            if _is_analog_component(component)
+        }
+        digital_refs = {
+            component.ref
+            for page in pages
+            for component in page.components
+            if _is_digital_component(component) and component.ref not in analog_refs
+        }
+        for pcb in pcbs:
+            pcb_by_ref = {component.ref: component for component in pcb.components}
+            analog_components = [
+                pcb_by_ref[ref] for ref in analog_refs if ref in pcb_by_ref
+            ]
+            digital_components = [
+                pcb_by_ref[ref] for ref in digital_refs if ref in pcb_by_ref
+            ]
+            if len(analog_components) < 2 or not digital_components:
+                continue
+            bbox = _component_bbox(analog_components, 3 * MIL_PER_MM)
+            if pcb.outline_bbox_mil:
+                min_x, min_y, max_x, max_y = pcb.outline_bbox_mil
+                board_area = (max_x - min_x) * (max_y - min_y)
+                region_area = (bbox[2] - bbox[0]) * (bbox[3] - bbox[1])
+                if board_area > 0 and region_area / board_area > 0.7:
+                    continue  # 模拟区几乎覆盖整板，无法用包围盒判断
+            digital_nets = {
+                track.net.upper()
+                for track in pcb.tracks
+                if track.net and DIGITAL_AGGRESSOR_PATTERN.search(track.net)
+            }
+            if not digital_nets:
+                continue
+            region_components = [
+                component
+                for component in pcb.components
+                if _component_in_bbox(component, bbox)
+            ]
+            checked += 1
+            flagged: set[str] = set()
+            for track in pcb.tracks:
+                if not track.net or track.net.upper() not in digital_nets:
+                    continue
+                segment = (
+                    track.start_x,
+                    track.start_y,
+                    track.end_x,
+                    track.end_y,
+                )
+                if not _segment_intersects_bbox(segment, bbox):
+                    continue
+                if _point_near_components(
+                    (track.start_x, track.start_y),
+                    region_components,
+                    2 * MIL_PER_MM,
+                ) or _point_near_components(
+                    (track.end_x, track.end_y),
+                    region_components,
+                    2 * MIL_PER_MM,
+                ):
+                    continue
+                if track.net.upper() in flagged:
+                    continue
+                flagged.add(track.net.upper())
+                issues.append(f"{pcb.name}: 数字走线 {track.net} 穿越模拟区")
+
+    if not checked:
+        return RuleResult(
+            rule_id="A06",
+            title="模拟/数字区域隔离",
+            status=RuleStatus.PASS,
+            message="未识别到可划分的模拟区与数字走线，跳过检查",
+        )
+    if issues:
+        return RuleResult(
+            rule_id="A06",
+            title="模拟/数字区域隔离",
+            status=RuleStatus.FAIL,
+            message=f"发现 {len(issues)} 条数字走线穿越模拟区",
+            evidence=tuple(issues),
+        )
+    return RuleResult(
+        rule_id="A06",
+        title="模拟/数字区域隔离",
+        status=RuleStatus.PASS,
+        message=f"{checked} 块板未发现数字走线穿越模拟区",
     )
 
 
@@ -1263,6 +1828,12 @@ PROJECT_RULES = [
     rule_p22_differential_length,
     rule_p23_via_pad_clearance,
     rule_p24_ground_separation,
+    rule_a01_decoupling_distance,
+    rule_a02_analog_digital_supply,
+    rule_a03_reference_decoupling,
+    rule_a04_analog_ground_assignment,
+    rule_a05_i2s_routing,
+    rule_a06_analog_digital_partition,
 ]
 
 

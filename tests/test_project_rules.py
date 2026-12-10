@@ -2,6 +2,8 @@ import copy
 from pathlib import Path
 
 from audioboard_copilot.eprj3 import (
+    PadInfo,
+    PcbComponent,
     PinInfo,
     SchematicComponent,
     TrackInfo,
@@ -20,7 +22,7 @@ def _results(project):
 
 def test_project_rules_pass() -> None:
     results = run_project_rules(load_eprj3(FIXTURE))
-    assert len(results) == 24
+    assert len(results) == 30
     assert all(result.status is not RuleStatus.FAIL for result in results)
 
 
@@ -136,6 +138,12 @@ def test_multi_board_groups_are_compared() -> None:
         "P22",
         "P23",
         "P24",
+        "A01",
+        "A02",
+        "A03",
+        "A04",
+        "A05",
+        "A06",
     ):
         assert results[rule_id].status is RuleStatus.PASS
 
@@ -333,3 +341,213 @@ def test_component_bridging_analog_digital_ground_fails_p24() -> None:
     other_pin.net = "AGND"
     page.nets["AGND"] = ["R5.1 1"]
     assert _results(project)["P24"].status is RuleStatus.FAIL
+
+
+def test_ground_bridge_capacitor_allowed_p24() -> None:
+    project = copy.deepcopy(load_eprj3(FIXTURE))
+    page = project.pages[0]
+    page.nets["AGND"] = ["C8.1 1"]
+    page.components.append(
+        _test_component(
+            "C8",
+            "100nF",
+            [
+                PinInfo("1", "1", net="AGND"),
+                PinInfo("2", "2", net="GND"),
+            ],
+        )
+    )
+    assert _results(project)["P24"].status is RuleStatus.PASS
+
+
+def test_active_oscillator_skips_p15() -> None:
+    project = copy.deepcopy(load_eprj3(FIXTURE))
+    project.pages[0].components.append(
+        _test_component(
+            "Y1",
+            "12.288MHz 有源晶振",
+            [
+                PinInfo("1", "VDD", net="BAT_P"),
+                PinInfo("2", "GND", net="GND"),
+                PinInfo("3", "OUT", net="MCLK_NEW"),
+            ],
+        )
+    )
+    assert _results(project)["P15"].status is RuleStatus.PASS
+
+
+def _add_audio_component(
+    project,
+    ref: str = "U9",
+    name: str = "PCM1808",
+    pins: list[PinInfo] | None = None,
+    x: float = 100.0,
+    y: float = -2350.0,
+    pads: list[PadInfo] | None = None,
+) -> None:
+    project.pages[0].components.append(_test_component(ref, name, pins or []))
+    project.pcbs[0].components.append(
+        PcbComponent(
+            ref=ref,
+            name=name,
+            footprint="TEST",
+            x=x,
+            y=y,
+            rotation=0,
+            layer="TOP",
+            pad_count=len(pads or []),
+            pads=pads or [],
+        )
+    )
+
+
+def test_audio_decoupling_too_far_fails_a01() -> None:
+    project = copy.deepcopy(load_eprj3(FIXTURE))
+    _add_audio_component(
+        project,
+        pins=[
+            PinInfo("8", "VDD", net="BAT_P"),
+            PinInfo("4", "GND", net="GND"),
+        ],
+        pads=[PadInfo("8", 100.0, -2350.0, 30.0, 30.0, net="BAT_P")],
+    )
+    assert _results(project)["A01"].status is RuleStatus.FAIL
+
+
+def test_audio_decoupling_near_passes_a01() -> None:
+    project = copy.deepcopy(load_eprj3(FIXTURE))
+    cap = next(
+        component for component in project.pcbs[0].components if component.ref == "C3"
+    )
+    target = next(pad for pad in cap.pads if pad.net == "BAT_P")
+    _add_audio_component(
+        project,
+        pins=[PinInfo("8", "VDD", net="BAT_P")],
+        x=target.x,
+        y=target.y,
+        pads=[PadInfo("8", target.x, target.y, 30.0, 30.0, net="BAT_P")],
+    )
+    assert _results(project)["A01"].status is RuleStatus.PASS
+
+
+def test_audio_shared_analog_digital_supply_fails_a02() -> None:
+    project = copy.deepcopy(load_eprj3(FIXTURE))
+    _add_audio_component(
+        project,
+        pins=[
+            PinInfo("1", "AVDD", net="BAT_P"),
+            PinInfo("2", "DVDD", net="BAT_P"),
+        ],
+    )
+    assert _results(project)["A02"].status is RuleStatus.FAIL
+
+
+def test_audio_separate_analog_digital_supply_passes_a02() -> None:
+    project = copy.deepcopy(load_eprj3(FIXTURE))
+    _add_audio_component(
+        project,
+        pins=[
+            PinInfo("1", "AVDD", net="BAT_P"),
+            PinInfo("2", "DVDD", net="VBUS_5V"),
+        ],
+    )
+    assert _results(project)["A02"].status is RuleStatus.PASS
+
+
+def test_audio_reference_without_cap_fails_a03() -> None:
+    project = copy.deepcopy(load_eprj3(FIXTURE))
+    _add_audio_component(
+        project,
+        pins=[PinInfo("3", "VREF", net="VREF_NEW")],
+    )
+    assert _results(project)["A03"].status is RuleStatus.FAIL
+
+
+def test_audio_ground_on_digital_net_fails_a04() -> None:
+    project = copy.deepcopy(load_eprj3(FIXTURE))
+    project.pages[0].nets["AGND"] = ["C1.2 2"]
+    _add_audio_component(
+        project,
+        pins=[
+            PinInfo("1", "AVDD", net="BAT_P"),
+            PinInfo("4", "GND", net="GND"),
+        ],
+    )
+    assert _results(project)["A04"].status is RuleStatus.FAIL
+
+
+def test_i2s_unrouted_fails_a05() -> None:
+    project = copy.deepcopy(load_eprj3(FIXTURE))
+    nets = project.pages[0].nets
+    nets["I2S_BCLK"] = ["U1.1 GND"]
+    nets["I2S_SDIN"] = ["U1.2 TRIG"]
+    assert _results(project)["A05"].status is RuleStatus.FAIL
+
+
+def test_i2s_routed_passes_a05() -> None:
+    project = copy.deepcopy(load_eprj3(FIXTURE))
+    nets = project.pages[0].nets
+    nets["I2S_BCLK"] = ["U1.1 GND"]
+    nets["I2S_SDIN"] = ["U1.2 TRIG"]
+    project.pcbs[0].tracks.extend(
+        [
+            TrackInfo("I2S_BCLK", 1, 10.0, 0.0, -3000.0, 100.0, -3000.0),
+            TrackInfo("I2S_SDIN", 1, 10.0, 0.0, -2900.0, 100.0, -2900.0),
+        ]
+    )
+    assert _results(project)["A05"].status is RuleStatus.PASS
+
+
+def test_digital_trace_crossing_analog_region_fails_a06() -> None:
+    project = copy.deepcopy(load_eprj3(FIXTURE))
+    _add_audio_component(project, ref="U9", name="OPA1612", x=500.0, y=-3000.0)
+    _add_audio_component(project, ref="U10", name="PCM1808", x=500.0, y=-2500.0)
+    _add_audio_component(project, ref="D1", name="STM32F407", x=2000.0, y=-3000.0)
+    project.pcbs[0].tracks.append(
+        TrackInfo("I2S_BCLK", 1, 10.0, 0.0, -2750.0, 1000.0, -2750.0)
+    )
+    assert _results(project)["A06"].status is RuleStatus.FAIL
+
+
+def test_digital_trace_far_endpoints_still_fails_a06() -> None:
+    project = copy.deepcopy(load_eprj3(FIXTURE))
+    _add_audio_component(project, ref="U9", name="OPA1612", x=500.0, y=-3000.0)
+    _add_audio_component(project, ref="U10", name="PCM1808", x=500.0, y=-2500.0)
+    _add_audio_component(
+        project,
+        ref="D2",
+        name="STM32F407",
+        x=0.0,
+        y=-2750.0,
+        pads=[PadInfo("1", 0.0, -2750.0, 30.0, 30.0)],
+    )
+    _add_audio_component(
+        project,
+        ref="D3",
+        name="USB_TYPE_C",
+        x=1000.0,
+        y=-2750.0,
+        pads=[PadInfo("1", 1000.0, -2750.0, 30.0, 30.0)],
+    )
+    project.pcbs[0].tracks.append(
+        TrackInfo("I2S_BCLK", 1, 10.0, 0.0, -2750.0, 1000.0, -2750.0)
+    )
+    assert _results(project)["A06"].status is RuleStatus.FAIL
+
+
+def test_digital_trace_ending_at_audio_pad_passes_a06() -> None:
+    project = copy.deepcopy(load_eprj3(FIXTURE))
+    _add_audio_component(project, ref="U9", name="OPA1612", x=500.0, y=-3000.0)
+    _add_audio_component(
+        project,
+        ref="U10",
+        name="PCM1808",
+        x=500.0,
+        y=-2500.0,
+        pads=[PadInfo("1", 500.0, -2500.0, 30.0, 30.0)],
+    )
+    _add_audio_component(project, ref="D1", name="STM32F407", x=2000.0, y=-3000.0)
+    project.pcbs[0].tracks.append(
+        TrackInfo("I2S_BCLK", 1, 10.0, 0.0, -2750.0, 500.0, -2500.0)
+    )
+    assert _results(project)["A06"].status is RuleStatus.PASS
