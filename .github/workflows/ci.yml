@@ -24,3 +24,12 @@ jobs:
         run: python -m pytest -q
       - name: Self check
         run: python -m audioboard_copilot selfcheck --fixtures fixtures
+      - name: Build HTML report
+        if: matrix.python-version == '3.13'
+        run: python -m audioboard_copilot check-project fixtures/eprj3/555呼吸灯板 --format html --out report.html
+      - name: Upload HTML report
+        if: matrix.python-version == '3.13'
+        uses: actions/upload-artifact@v4
+        with:
+          name: audioboard-report
+          path: report.html

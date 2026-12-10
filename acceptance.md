@@ -69,7 +69,7 @@
 - [x] 模拟/数字区域隔离：数字走线不得穿越模拟区
 - [x] 有源晶振豁免：带电源脚的晶振不再要求负载电容
 - [x] 修复建议：每条 FAIL 输出可执行建议与证据，不自动改工程
-- [x] HTML 报告：`check-project --format html` 自包含报告
+- [x] HTML 报告：`check-project --format html` 自包含报告（示例 `docs/report_sample.html`）
 - [x] Agent 接入：最小 MCP stdio 服务（`mcp` 命令）+ Agent Skill 说明
 - [x] 演示脚本：`docs/demo.md`（分镜、命令、FAIL/PASS 复现）
 

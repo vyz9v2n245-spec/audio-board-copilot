@@ -24,7 +24,7 @@
 - 工程差异：换料后对比器件、网络与 PCB 统计
 - EDA CLI 封装与 DRC 集成：真实打开工程、跑 DRC、自动关闭会话
 - 修复建议（fix plan）：每条 FAIL 输出可执行建议和证据，不自动改工程
-- 自包含 HTML 报告：`check-project --format html`，适合演示和评审
+- 自包含 HTML 报告：`check-project --format html`，适合演示和评审；示例见 [docs/report_sample.html](docs/report_sample.html)
 - Agent 接入：最小 MCP stdio 服务（`mcp` 命令）+ Agent Skill 说明
 - 官方 555 呼吸灯练习：EDA CLI 建工程 → 原理图 → PCB → DRC 0 违规 → BOM/Gerber 导出
 
@@ -370,6 +370,7 @@ audio-board-copilot/
 │  ├─ specs/              # 3 个场景案例 + 1 个故意失败案例
 │  └─ eprj3/555呼吸灯板/  # 自制的 EDA CLI 练习工程
 ├─ docs/demo.md           # 演示脚本与真实音频板验证指引
+├─ docs/report_sample.html # 555 工程 HTML 检查报告示例
 ├─ skills/audioboard-copilot/SKILL.md  # Agent Skill 说明
 └─ tests/                 # 96 个测试 + 1 个集成测试
 ```
