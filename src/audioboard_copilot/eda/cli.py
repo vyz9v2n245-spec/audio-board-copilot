@@ -11,6 +11,7 @@ import os
 import shutil
 import subprocess
 import tempfile
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -145,12 +146,20 @@ def open_project(project_index: Path, timeout: int = 180) -> str:
 
 
 def close_session(session_id: str) -> None:
+    for attempt in range(2):
+        try:
+            run_command(
+                ["session", "close", "--session", session_id, "--destroy"],
+                timeout=30,
+            )
+            return
+        except EdaCliError:
+            if attempt == 0:
+                time.sleep(1)
+    # 关闭失败时兜底 abort；只针对本模块自己创建的会话
     try:
-        run_command(
-            ["session", "close", "--session", session_id, "--destroy"], timeout=30
-        )
+        run_command(["session", "abort", "--session", session_id], timeout=30)
     except EdaCliError:
-        # 清理失败不应掩盖主流程结果
         pass
 
 

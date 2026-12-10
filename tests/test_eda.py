@@ -68,6 +68,23 @@ def test_run_drc_all(monkeypatch) -> None:
     assert closed == ["session-1"]
 
 
+def test_close_session_retries_then_aborts(monkeypatch) -> None:
+    calls: list[list[str]] = []
+
+    def fake_run(command, timeout=30):
+        calls.append(command)
+        raise eda_cli.EdaCliError("close failed")
+
+    monkeypatch.setattr(eda_cli, "run_command", fake_run)
+    monkeypatch.setattr(eda_cli.time, "sleep", lambda seconds: None)
+
+    eda_cli.close_session("session-x")
+    assert len(calls) == 3
+    assert calls[0][:2] == ["session", "close"]
+    assert calls[1][:2] == ["session", "close"]
+    assert calls[2][:2] == ["session", "abort"]
+
+
 def test_drc_cli_pass(monkeypatch) -> None:
     monkeypatch.setattr(
         cli_module,
