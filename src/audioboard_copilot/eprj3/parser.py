@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from .model import (
+    CopperPour,
     Eprj3Project,
     Pcb,
     PcbComponent,
@@ -287,6 +288,65 @@ def _silk_segments_from_path(path: Any) -> list[tuple[float, float, float, float
         else:
             index += 1
     return segments
+
+
+def _polygon_points(path: Any) -> list[tuple[float, float]]:
+    """把一条 POUR/POLY 的单多边形路径转成点列（用于包围盒/相交检查）。"""
+    if not isinstance(path, list) or not path:
+        return []
+    if path[0] == "R" and len(path) >= 5:
+        x, y, width, height = (float(value) for value in path[1:5])
+        return [(x, y), (x + width, y), (x + width, y + height), (x, y + height)]
+    if path[0] == "CIRCLE" and len(path) >= 4:
+        center_x, center_y, radius = (float(value) for value in path[1:4])
+        return [
+            (center_x - radius, center_y - radius),
+            (center_x + radius, center_y - radius),
+            (center_x + radius, center_y + radius),
+            (center_x - radius, center_y + radius),
+        ]
+    if not isinstance(path[0], (int, float)):
+        return []
+
+    points = [(float(path[0]), float(path[1]))]
+    index = 2
+    while index < len(path):
+        token = path[index]
+        if token == "L":
+            index += 1
+            while (
+                index + 1 < len(path)
+                and isinstance(path[index], (int, float))
+                and isinstance(path[index + 1], (int, float))
+            ):
+                points.append((float(path[index]), float(path[index + 1])))
+                index += 2
+        elif token in ("ARC", "CARC"):
+            if index + 3 >= len(path):
+                break
+            points.append((float(path[index + 2]), float(path[index + 3])))
+            index += 4
+        elif token == "C":
+            index += 1
+            while (
+                index + 1 < len(path)
+                and isinstance(path[index], (int, float))
+                and isinstance(path[index + 1], (int, float))
+            ):
+                points.append((float(path[index]), float(path[index + 1])))
+                index += 2
+        else:
+            index += 1
+    return points
+
+
+def _first_polygon_points(path: Any) -> list[tuple[float, float]]:
+    """POUR 的 path 是复杂多边形，首个子路径是外轮廓。"""
+    if not isinstance(path, list) or not path:
+        return []
+    if isinstance(path[0], list):
+        return _polygon_points(path[0])
+    return _polygon_points(path)
 
 
 def _parse_schematic_page(
@@ -651,11 +711,29 @@ def _parse_pcb(path: Path, pcb_name: str, board: str | None = None) -> Pcb:
                 net=str(record.body.get("netName") or "") or None,
             )
         )
+    pours: list[CopperPour] = []
+    for record in records:
+        if record.type != "POUR" or not record.body:
+            continue
+        body = record.body
+        polygon = _first_polygon_points(body.get("path"))
+        if len(polygon) < 3:
+            continue
+        pours.append(
+            CopperPour(
+                net=str(body.get("netName") or ""),
+                layer_id=int(body.get("layerId") or 1),
+                polygon=polygon,
+                name=str(body.get("name") or ""),
+                keep_island=bool(body.get("keepIsland")),
+            )
+        )
+
     all_nets = {
         net
         for pads in pad_nets.values()
         for net in pads.values()
-    } | set(tracks_by_net)
+    } | set(tracks_by_net) | {pour.net for pour in pours if pour.net}
 
     outline_mm: tuple[float, float] | None = None
     outline_bbox_mil: tuple[float, float, float, float] | None = None
@@ -709,6 +787,7 @@ def _parse_pcb(path: Path, pcb_name: str, board: str | None = None) -> Pcb:
         components=components,
         vias=vias,
         tracks=tracks,
+        pours=pours,
         pad_nets=dict(pad_nets),
         tracks_by_net=dict(sorted(tracks_by_net.items())),
         track_count=track_count,

@@ -66,7 +66,8 @@ def render_project(project: Eprj3Project) -> str:
             f"## PCB：{pcb.name}",
             "",
             f"- 器件 {len(pcb.components)}，网络 {pcb.net_count}，"
-            f"走线 {pcb.track_count}，过孔 {pcb.via_count}，板框 {outline}",
+            f"走线 {pcb.track_count}，过孔 {pcb.via_count}，"
+            f"覆铜 {len(pcb.pours)}，板框 {outline}",
             f"- 板子：{pcb.board or '-'}",
             f"- 文件：{pcb.file}",
             "",

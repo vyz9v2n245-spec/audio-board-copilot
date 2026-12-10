@@ -2,6 +2,7 @@ import copy
 from pathlib import Path
 
 from audioboard_copilot.eprj3 import (
+    CopperPour,
     PadInfo,
     PcbComponent,
     PinInfo,
@@ -22,7 +23,7 @@ def _results(project):
 
 def test_project_rules_pass() -> None:
     results = run_project_rules(load_eprj3(FIXTURE))
-    assert len(results) == 30
+    assert len(results) == 31
     assert all(result.status is not RuleStatus.FAIL for result in results)
 
 
@@ -144,6 +145,7 @@ def test_multi_board_groups_are_compared() -> None:
         "A04",
         "A05",
         "A06",
+        "A07",
     ):
         assert results[rule_id].status is RuleStatus.PASS
 
@@ -551,3 +553,68 @@ def test_digital_trace_ending_at_audio_pad_passes_a06() -> None:
         TrackInfo("I2S_BCLK", 1, 10.0, 0.0, -2750.0, 500.0, -2500.0)
     )
     assert _results(project)["A06"].status is RuleStatus.PASS
+
+
+def test_copper_pour_unknown_net_fails_a07() -> None:
+    project = copy.deepcopy(load_eprj3(FIXTURE))
+    project.pcbs[0].pours.append(
+        CopperPour(
+            net="NOT_A_NET",
+            layer_id=1,
+            polygon=[(0.0, 0.0), (1000.0, 0.0), (1000.0, 1000.0), (0.0, 1000.0)],
+            name="BAD",
+        )
+    )
+    assert _results(project)["A07"].status is RuleStatus.FAIL
+
+
+def test_copper_pour_covering_ground_pads_passes_a07() -> None:
+    project = copy.deepcopy(load_eprj3(FIXTURE))
+    pcb = project.pcbs[0]
+    min_x, min_y, max_x, max_y = pcb.outline_bbox_mil
+    margin = 100.0
+    pcb.pours.append(
+        CopperPour(
+            net="GND",
+            layer_id=1,
+            polygon=[
+                (min_x - margin, min_y - margin),
+                (max_x + margin, min_y - margin),
+                (max_x + margin, max_y + margin),
+                (min_x - margin, max_y + margin),
+            ],
+            name="GND_POUR",
+        )
+    )
+    assert _results(project)["A07"].status is RuleStatus.PASS
+
+
+def test_overlapping_ground_pours_fail_a07() -> None:
+    project = copy.deepcopy(load_eprj3(FIXTURE))
+    pcb = project.pcbs[0]
+    pcb.tracks.append(TrackInfo("AGND", 1, 10.0, 0.0, -3000.0, 100.0, -3000.0))
+    pcb.pours.extend(
+        [
+            CopperPour(
+                net="GND",
+                layer_id=1,
+                polygon=[
+                    (0.0, 0.0),
+                    (1000.0, 0.0),
+                    (1000.0, 1000.0),
+                    (0.0, 1000.0),
+                ],
+            ),
+            CopperPour(
+                net="AGND",
+                layer_id=1,
+                polygon=[
+                    (500.0, 500.0),
+                    (1500.0, 500.0),
+                    (1500.0, 1500.0),
+                    (500.0, 1500.0),
+                ],
+            ),
+        ]
+    )
+    assert _results(project)["A07"].status is RuleStatus.FAIL

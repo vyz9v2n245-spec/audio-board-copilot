@@ -1,6 +1,9 @@
+import json
+import shutil
 from pathlib import Path
 
 from audioboard_copilot.eprj3 import load_eprj3
+from audioboard_copilot.eprj3.parser import _first_polygon_points
 
 FIXTURE = (
     Path(__file__).resolve().parents[1] / "fixtures" / "eprj3" / "555呼吸灯板"
@@ -77,3 +80,87 @@ def test_pcb_pad_and_silk_geometry() -> None:
     assert sum(len(component.pads) for component in pcb.components) == 63
     assert sum(len(component.silk_segments) for component in pcb.components) == 295
     assert pcb.outline_bbox_mil is not None
+
+
+def test_first_polygon_points() -> None:
+    path = [[100, -4550, "L", 2050, -4550, 2050, -2350, 100, -2350, 100, -4550]]
+    points = _first_polygon_points(path)
+    assert len(points) == 5
+    assert points[0] == (100.0, -4550.0)
+    assert points[2] == (2050.0, -2350.0)
+
+    rectangle = _first_polygon_points([["R", 0, 0, 100, 50, 0, 0]])
+    assert rectangle == [
+        (0.0, 0.0),
+        (100.0, 0.0),
+        (100.0, 50.0),
+        (0.0, 50.0),
+    ]
+
+
+def test_parse_copper_pour_record(tmp_path: Path) -> None:
+    destination = tmp_path / "555_pour"
+    shutil.copytree(FIXTURE, destination)
+    pcb_file = next((destination / "pcb").glob("*.epcb2"))
+    lines = pcb_file.read_text(encoding="utf-8").splitlines()
+    start = next(
+        index
+        for index, line in enumerate(lines)
+        if '"docType":"PCB"' in line
+    )
+    end = next(
+        (
+            index
+            for index in range(start + 1, len(lines))
+            if '"type":"DOCHEAD"' in lines[index]
+        ),
+        len(lines),
+    )
+    record = {
+        "type": "POUR",
+        "ticket": 9999,
+        "id": "abcdef0123456789",
+    }
+    body = {
+        "partitionId": None,
+        "groupId": 0,
+        "layerId": 1,
+        "locked": False,
+        "zIndex": -1,
+        "netName": "GND",
+        "width": 10,
+        "name": "GND_POUR",
+        "order": 1,
+        "path": [
+            [
+                100,
+                -4550,
+                "L",
+                2050,
+                -4550,
+                2050,
+                -2350,
+                100,
+                -2350,
+                100,
+                -4550,
+            ]
+        ],
+        "pourType": "SOLID",
+        "keepIsland": False,
+    }
+    line = (
+        json.dumps(record, ensure_ascii=False, separators=(",", ":"))
+        + "||"
+        + json.dumps(body, ensure_ascii=False, separators=(",", ":"))
+        + "|"
+    )
+    lines.insert(end, line)
+    pcb_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    project = load_eprj3(destination)
+    pours = project.pcbs[0].pours
+    assert len(pours) == 1
+    assert pours[0].net == "GND"
+    assert pours[0].layer_id == 1
+    assert len(pours[0].polygon) == 5

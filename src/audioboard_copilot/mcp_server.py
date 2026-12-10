@@ -25,7 +25,7 @@ TOOLS: list[dict[str, Any]] = [
     {
         "name": "check_project",
         "description": (
-            "对嘉立创 EDA .eprj3 工程跑 30 条工程规则，返回 PASS/FAIL/UNKNOWN、"
+            "对嘉立创 EDA .eprj3 工程跑 31 条工程规则，返回 PASS/FAIL/UNKNOWN、"
             "证据和修复建议。适合在改板、换料、打样前做结构化设计审查。"
         ),
         "inputSchema": {
@@ -114,6 +114,7 @@ def _project_summary(project) -> dict[str, Any]:
                 "components": len(pcb.components),
                 "tracks": pcb.track_count,
                 "vias": pcb.via_count,
+                "pours": len(pcb.pours),
                 "nets": pcb.net_count,
                 "outline_mm": pcb.outline_mm,
             }

@@ -80,6 +80,15 @@ class ViaInfo:
 
 
 @dataclass
+class CopperPour:
+    net: str
+    layer_id: int
+    polygon: list[tuple[float, float]]
+    name: str = ""
+    keep_island: bool = False
+
+
+@dataclass
 class TrackInfo:
     net: str | None
     layer_id: int
@@ -98,6 +107,7 @@ class Pcb:
     components: list[PcbComponent] = field(default_factory=list)
     vias: list[ViaInfo] = field(default_factory=list)
     tracks: list[TrackInfo] = field(default_factory=list)
+    pours: list[CopperPour] = field(default_factory=list)
     pad_nets: dict[str, dict[str, str]] = field(default_factory=dict)
     tracks_by_net: dict[str, int] = field(default_factory=dict)
     track_count: int = 0

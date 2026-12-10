@@ -8,7 +8,7 @@
 |---|---|---|
 | 0:00–0:25 | 标题 + 一块改版音频板 | 改主控/换 codec 后，电源、地、去耦、I2S 容易漏检查，打样返工成本高 |
 | 0:25–1:10 | `project --json` | 工具直接读 `.eprj3`：17 器件、11 网络、172 段走线、15 过孔，不靠截图和手工数 |
-| 1:10–2:10 | `check-project` 全 PASS | 30 条规则：BOM、去耦、AGND/DGND、I2S、焊盘/丝印/过孔 DFM、音频 A01–A06 |
+| 1:10–2:10 | `check-project` 全 PASS | 31 条规则：BOM、去耦、AGND/DGND、I2S、焊盘/丝印/过孔 DFM、音频 A01–A07 |
 | 2:10–2:50 | 制造一个 P18 FAIL | 把一段 `NET_OUT` 走线改到 3 mil，重新检查；展示 FAIL 证据和“修复建议” |
 | 2:50–3:20 | 改回 10 mil，复跑 PASS；`drc` | 规则检查 + 真实 DRC 双重确认；退出码可直接进 CI |
 | 3:20–3:50 | HTML 报告 + MCP 调用 | 同一份结果给人和 Agent 看：HTML 演示，MCP 给 Agent 调用 |
@@ -18,7 +18,7 @@
 
 - 0:00–0:25：这是 AudioBoard Copilot，一个给嘉立创 EDA 工程做设计审查的工具。它不做自动布局布线，解决的是改主控、换 codec、打样前人工容易漏检查的问题。
 - 0:25–1:10：它直接解析 `.eprj3` 工程文件，不靠截图：17 个器件、11 个网络、172 段走线、15 个过孔，都能读出来。
-- 1:10–2:10：然后跑 30 条工程规则，覆盖 BOM、电源去耦、AGND/DGND、I2S、焊盘/丝印/过孔 DFM，以及音频专项 A01 到 A06。现在这块练习板全部 PASS。
+- 1:10–2:10：然后跑 31 条工程规则，覆盖 BOM、电源去耦、AGND/DGND、I2S、焊盘/丝印/过孔 DFM，以及音频专项 A01 到 A07。现在这块练习板全部 PASS。
 - 2:10–2:50：我故意把一段 `NET_OUT` 走线改到 3 mil，再跑一次。P18 报 FAIL，证据是 0.076 mm 小于 0.15 mm，报告里直接给出修复建议。
 - 2:50–3:20：改回 10 mil，复跑 PASS；再跑真实 DRC，也是 0 违规。规则检查和 DRC 都通过再考虑打样。
 - 3:20–3:50：同一份结果可以输出 HTML 给评审看，也可以走 MCP 给 Agent 调用；退出码可以直接进 CI。
@@ -109,7 +109,7 @@ Agent 看到的是同一份 `summary`、`results` 和 `fix_plan`。
 # 先确认解析正确
 python -m audioboard_copilot project "D:\path\to\audio_board" --json
 
-# 跑 30 条规则并留报告
+# 跑 31 条规则并留报告
 python -m audioboard_copilot check-project "D:\path\to\audio_board" `
   --json --out audio_report.json
 
@@ -124,6 +124,7 @@ python -m audioboard_copilot drc "D:\path\to\audio_board"
 - A04：AGND 存在时，音频器件接地脚是否在 AGND
 - A05：I2S 是否布通、长度差是否 ≤20 mm
 - A06：数字走线是否穿过模拟区
+- A07：覆铜网络是否有效，地焊盘是否被覆铜/走线/过孔连接
 
 如果 A 系列全部跳过，先看 `project --json` 里的器件名称：在 `rules/project.py` 的 `AUDIO_PART_PATTERN` 里补上实际型号前缀即可。如果 P21/P23/A06 出现可疑误报，把对应 evidence 发回来，按真实几何调阈值。
 

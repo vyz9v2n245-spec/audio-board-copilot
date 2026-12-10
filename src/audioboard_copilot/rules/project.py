@@ -1803,6 +1803,135 @@ def rule_a06_analog_digital_partition(project: Eprj3Project) -> RuleResult:
     )
 
 
+def _polygons_overlap(first, second) -> bool:
+    if any(_point_in_polygon(point, second) for point in first):
+        return True
+    if any(_point_in_polygon(point, first) for point in second):
+        return True
+    for index in range(len(first)):
+        start = first[index]
+        end = first[(index + 1) % len(first)]
+        if _segment_hits_polygon(
+            (start[0], start[1], end[0], end[1]), second
+        ):
+            return True
+    return False
+
+
+def rule_a07_copper_pour(project: Eprj3Project) -> RuleResult:
+    issues: list[str] = []
+    checked = 0
+    for pcb in project.pcbs:
+        if not pcb.pours:
+            continue
+        known_nets = {
+            net for pads in pcb.pad_nets.values() for net in pads.values()
+        } | {track.net for track in pcb.tracks if track.net}
+        known_upper = {net.upper() for net in known_nets}
+
+        for pour in pcb.pours:
+            checked += 1
+            if not pour.net:
+                issues.append(
+                    f"{pcb.name}: 覆铜 {pour.name or '-'} 未指定网络"
+                )
+            elif pour.net.upper() not in known_upper:
+                issues.append(
+                    f"{pcb.name}: 覆铜网络 {pour.net} 在 PCB 中不存在"
+                )
+
+        for pour in pcb.pours:
+            if not pour.net or not _is_ground_net(pour.net):
+                continue
+            for component in pcb.components:
+                for pad in component.pads:
+                    if not pad.net or pad.net.upper() != pour.net.upper():
+                        continue
+                    if not pad.through_hole and pad.layer_id != pour.layer_id:
+                        continue
+                    if _point_in_polygon((pad.x, pad.y), pour.polygon):
+                        continue
+                    connected = False
+                    for track in pcb.tracks:
+                        if (
+                            not track.net
+                            or track.net.upper() != pour.net.upper()
+                        ):
+                            continue
+                        if (
+                            _point_to_pad_distance(
+                                (track.start_x, track.start_y),
+                                pad,
+                                component.rotation,
+                            )
+                            <= 0.01
+                            or _point_to_pad_distance(
+                                (track.end_x, track.end_y),
+                                pad,
+                                component.rotation,
+                            )
+                            <= 0.01
+                        ):
+                            connected = True
+                            break
+                    if not connected:
+                        for via in pcb.vias:
+                            if (
+                                not via.net
+                                or via.net.upper() != pour.net.upper()
+                            ):
+                                continue
+                            if math.hypot(
+                                via.x - pad.x, via.y - pad.y
+                            ) <= max(pad.width_mil, pad.height_mil) / 2 + 2 * MIL_PER_MM:
+                                connected = True
+                                break
+                    if not connected:
+                        issues.append(
+                            f"{pcb.name}: 地焊盘 {component.ref}.{pad.number}"
+                            f" 不在 {pour.net} 覆铜内且无走线/过孔连接"
+                        )
+
+        ground_pours = [
+            pour
+            for pour in pcb.pours
+            if pour.net and _is_ground_net(pour.net)
+        ]
+        for index, first in enumerate(ground_pours):
+            for second in ground_pours[index + 1 :]:
+                if first.layer_id != second.layer_id:
+                    continue
+                if first.net.upper() == second.net.upper():
+                    continue
+                if _polygons_overlap(first.polygon, second.polygon):
+                    issues.append(
+                        f"{pcb.name}: {first.net} 与 {second.net} 覆铜"
+                        f"在层 {first.layer_id} 重叠"
+                    )
+
+    if not checked:
+        return RuleResult(
+            rule_id="A07",
+            title="覆铜与地连通性",
+            status=RuleStatus.PASS,
+            message="工程内没有覆铜，跳过检查",
+        )
+    if issues:
+        return RuleResult(
+            rule_id="A07",
+            title="覆铜与地连通性",
+            status=RuleStatus.FAIL,
+            message=f"发现 {len(issues)} 处覆铜问题",
+            evidence=tuple(issues[:20]),
+        )
+    return RuleResult(
+        rule_id="A07",
+        title="覆铜与地连通性",
+        status=RuleStatus.PASS,
+        message=f"检查 {checked} 块覆铜，网络与地连通性正常",
+    )
+
+
 PROJECT_RULES = [
     rule_p01_bom_completeness,
     rule_p02_decoupling,
@@ -1834,6 +1963,7 @@ PROJECT_RULES = [
     rule_a04_analog_ground_assignment,
     rule_a05_i2s_routing,
     rule_a06_analog_digital_partition,
+    rule_a07_copper_pour,
 ]
 
 

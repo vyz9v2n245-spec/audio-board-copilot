@@ -16,10 +16,10 @@
 - 8 条 spec 级规则，输出 PASS / FAIL / UNKNOWN 与可追溯依据
 - `inspect` / `check` / `diff` 三个命令
 - 3 个场景案例 + 1 个故意失败案例
-- 98 个测试（+1 个需本机 EDA 的集成测试）
+- 103 个测试（+1 个需本机 EDA 的集成测试）
 - `.eprj3` 解析器：工程索引、器件/BOM、引脚网络、PCB 概况、放置后焊盘与丝印几何
 - 多板/多页：按板分组核对原理图与 PCB
-- 工程级规则 30 条：BOM、去耦、单引脚网络、原理图/PCB 一致性、板框、电源短路、焊盘数、电源脚悬空、布线完整性、USB 差分、连接器地、I2S 总线、过孔 DFM、晶振负载电容、地网络、工程结构、走线宽度、焊盘尺寸、距板边、丝印压焊盘、差分等长、过孔到焊盘、模拟/数字地隔离，以及 A01–A06 音频板专项规则
+- 工程级规则 31 条：BOM、去耦、单引脚网络、原理图/PCB 一致性、板框、电源短路、焊盘数、电源脚悬空、布线完整性、USB 差分、连接器地、I2S 总线、过孔 DFM、晶振负载电容、地网络、工程结构、走线宽度、焊盘尺寸、距板边、丝印压焊盘、差分等长、过孔到焊盘、模拟/数字地隔离，以及 A01–A07 音频板专项规则
 - BOM 导出：按供应商编号合并，输出 CSV / Markdown
 - 工程差异：换料后对比器件、网络与 PCB 统计
 - EDA CLI 封装与 DRC 集成：真实打开工程、跑 DRC、自动关闭会话
@@ -67,7 +67,7 @@ $env:PYTHONPATH = "src"
 python -m audioboard_copilot selfcheck --fixtures fixtures
 ```
 
-自检会跑 3 个正常 spec、1 个故意失败 spec、spec diff、555 工程解析、30 条工程规则、BOM、工程差异、HTML 报告和 SARIF 输出；全部通过时退出码 0。
+自检会跑 3 个正常 spec、1 个故意失败 spec、spec diff、555 工程解析、31 条工程规则、BOM、工程差异、HTML 报告和 SARIF 输出；全部通过时退出码 0。
 
 ## 持续集成
 
@@ -81,7 +81,7 @@ python -m audioboard_copilot selfcheck --fixtures fixtures
 | `check` | 跑 8 条规则，输出 PASS/FAIL/UNKNOWN 报告 | 存在 FAIL 时退出码为 1 |
 | `diff` | 比较两份 spec 的器件、电源轨、接口差异 | 始终退出码 0 |
 | `project` | 解析嘉立创 EDA `.eprj3` 工程，输出器件、网络与 PCB 摘要 | 工程非法时报错退出 |
-| `check-project` | 对 `.eprj3` 工程跑 30 条工程规则；可选 Markdown / HTML / SARIF | 存在 FAIL 时退出码为 1 |
+| `check-project` | 对 `.eprj3` 工程跑 31 条工程规则；可选 Markdown / HTML / SARIF | 存在 FAIL 时退出码为 1 |
 | `bom` | 从 `.eprj3` 汇总 BOM，输出 CSV / Markdown | 工程非法时报错退出 |
 | `project-diff` | 比较两份 `.eprj3` 工程的器件、网络与 PCB 统计 | 工程非法时报错退出 |
 | `drc` | 调用嘉立创 EDA CLI 打开工程并跑 DRC，可选 `--all-boards` | 存在违规时退出码为 1 |
@@ -288,7 +288,7 @@ abcopilot project-diff 旧工程目录 新工程目录 --json
 
 P02 只核对“同一网络内是否有电容到 GND”，不分析磁珠/电感分隔后的去耦拓扑；P13 在工程只有一个 I2S 总线占位网络时跳过；P15 跳过带电源脚的有源晶振；P20/P21/P23 的焊盘几何来自封装 PAD/POLY 记录，P21 对圆弧做折线近似，P24 是启发式检查，允许电容/磁珠/0R 跨接地，不追踪分割地/星形接地拓扑。
 
-### 音频板专项规则（A01–A06）
+### 音频板专项规则（A01–A07）
 
 | 规则 | 内容 | 判据 |
 |---|---|---|
@@ -298,13 +298,14 @@ P02 只核对“同一网络内是否有电容到 GND”，不分析磁珠/电�
 | A04 | 模拟地归属 | 存在 AGND 时，音频器件的接地脚必须接到 AGND |
 | A05 | I2S 布线与等长 | I2S 网络必须布线，同组网络长度差 ≤20 mm |
 | A06 | 模拟/数字区域隔离 | 数字走线不得穿越模拟器件包围盒（终止于器件焊盘的除外） |
+| A07 | 覆铜与地连通性 | 覆铜必须有有效网络；地焊盘在覆铜内或有走线/过孔连接；不同地网络覆铜不得同层重叠 |
 
-A 系列规则只在能识别到音频器件（PCM/ES/WM/AK/CS/MS/OPA/NE5532 等）或 I2S/AGND 网络时生效，否则跳过。它们做的是**结构性排除**：能排掉电源、地、基准、时钟/总线、分区上的常见硬伤，不计算 SNR、THD+N、PSRR，也不替代仿真和实测。
+A 系列规则只在能识别到音频器件（PCM/ES/WM/AK/CS/MS/OPA/NE5532 等）、I2S/AGND 网络或覆铜时生效，否则跳过。它们做的是**结构性排除**：能排掉电源、地、基准、时钟/总线、分区上的常见硬伤，不计算 SNR、THD+N、PSRR，也不替代仿真和实测。
 
 验证状态（2026-12-10）：
 
-- 555 练习板：A01–A06 全部跳过（非音频工程），原 24 条规则无回归
-- 合成音频用例：A01–A06 均有 FAIL/PASS 单元测试（去耦过远/过近、AVDD 与 DVDD 共用/分离、VREF 无电容、接地错网、I2S 未布线/已布线、数字走线穿越模拟区）
+- 555 练习板：A01–A07 全部跳过（非音频工程），原 24 条规则无回归
+- 合成音频用例：A01–A07 均有 FAIL/PASS 单元测试（去耦过远/过近、AVDD 与 DVDD 共用/分离、VREF 无电容、接地错网、I2S 未布线/已布线、数字走线穿越模拟区、覆铜网络无效/地焊盘未覆盖/地覆铜重叠）
 - 真实音频板：本地开源工程（F407/H743 固件、PEQFit）不含 `.eprj3`；OSHWHub 音频工程的公开附件目前只有 3D 文件。拿到真实 `.eprj3` 后可直接跑 `check-project` 验证
 
 ## spec 写法
@@ -366,7 +367,7 @@ audio-board-copilot/
 │  ├─ spec/               # spec 模型与加载
 │  ├─ eprj3/              # .eprj3 工程解析（索引/原理图/PCB）
 │  ├─ eda/                # lceda-pro CLI 封装与 DRC
-│  ├─ rules/              # 8 条 spec 规则 + 30 条工程规则（含 A01–A06 音频专项）
+│  ├─ rules/              # 8 条 spec 规则 + 31 条工程规则（含 A01–A07 音频专项）
 │  └─ report/             # Markdown / CSV / HTML 报告
 ├─ fixtures/
 │  ├─ specs/              # 3 个场景案例 + 1 个故意失败案例
@@ -374,7 +375,7 @@ audio-board-copilot/
 ├─ docs/demo.md           # 演示脚本与真实音频板验证指引
 ├─ docs/report_sample.html # 555 工程 HTML 检查报告示例
 ├─ skills/audioboard-copilot/SKILL.md  # Agent Skill 说明
-└─ tests/                 # 98 个测试 + 1 个集成测试
+└─ tests/                 # 103 个测试 + 1 个集成测试
 ```
 
 ## 可复现设计

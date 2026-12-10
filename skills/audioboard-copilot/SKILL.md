@@ -33,7 +33,7 @@ python -m audioboard_copilot --help
 # 1. 先确认工程解析正确
 abcopilot project <工程目录> --json
 
-# 2. 跑 30 条工程规则
+# 2. 跑 31 条工程规则
 abcopilot check-project <工程目录> --json
 
 # 3. 生成可演示的 HTML 报告
@@ -56,7 +56,7 @@ abcopilot project-diff <旧工程> <新工程>
 {
   "project": "工程名",
   "index": "xxx.eprj3",
-  "summary": {"PASS": 30, "FAIL": 0, "UNKNOWN": 0},
+  "summary": {"PASS": 31, "FAIL": 0, "UNKNOWN": 0},
   "fix_plan": [
     {
       "rule_id": "A01",
@@ -99,7 +99,7 @@ Agent 应优先读 `summary` 和 `fix_plan`；需要逐条解释时再读 `resul
 
 | 工具 | 用途 |
 |---|---|
-| `check_project` | 跑 30 条工程规则，返回证据与修复建议 |
+| `check_project` | 跑 31 条工程规则，返回证据与修复建议 |
 | `project_summary` | 返回板子、原理图页、PCB、走线、过孔、板框摘要 |
 | `bom` | 返回 BOM CSV |
 | `drc_check` | 调用本机 EDA CLI 跑真实 DRC |
