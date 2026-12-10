@@ -15,7 +15,7 @@ def _results(project):
 
 def test_project_rules_pass() -> None:
     results = run_project_rules(load_eprj3(FIXTURE))
-    assert len(results) == 15
+    assert len(results) == 16
     assert all(result.status is not RuleStatus.FAIL for result in results)
 
 
@@ -112,7 +112,18 @@ def test_multi_board_groups_are_compared() -> None:
     project.pcbs.append(pcb)
 
     results = _results(project)
-    for rule_id in ("P04", "P05", "P08", "P10", "P11", "P12", "P13", "P14", "P15"):
+    for rule_id in (
+        "P04",
+        "P05",
+        "P08",
+        "P10",
+        "P11",
+        "P12",
+        "P13",
+        "P14",
+        "P15",
+        "P16",
+    ):
         assert results[rule_id].status is RuleStatus.PASS
 
 
@@ -233,3 +244,10 @@ def test_crystal_missing_load_cap_fails_p15() -> None:
         component for component in project.pages[0].components if component.ref != "C7"
     ]
     assert _results(project)["P15"].status is RuleStatus.FAIL
+
+
+def test_missing_ground_net_fails_p16() -> None:
+    project = copy.deepcopy(load_eprj3(FIXTURE))
+    nets = project.pages[0].nets
+    nets["RETURN"] = nets.pop("GND")
+    assert _results(project)["P16"].status is RuleStatus.FAIL

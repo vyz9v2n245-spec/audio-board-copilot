@@ -740,6 +740,51 @@ def rule_p15_crystal_load_caps(project: Eprj3Project) -> RuleResult:
     )
 
 
+def rule_p16_ground_net(project: Eprj3Project) -> RuleResult:
+    groups = _board_groups(project)
+    if not groups:
+        return RuleResult(
+            rule_id="P16",
+            title="地网络存在性",
+            status=RuleStatus.UNKNOWN,
+            message="工程内没有原理图或 PCB",
+        )
+
+    issues: list[str] = []
+    compared = 0
+    for board, (pages, _pcbs) in sorted(groups.items()):
+        if not pages:
+            continue
+        compared += 1
+        nets: set[str] = set()
+        for page in pages:
+            nets.update(page.nets)
+        if not any(_is_ground_net(net) for net in nets):
+            issues.append(f"{board or '未命名板'}: 没有地网络")
+
+    if not compared:
+        return RuleResult(
+            rule_id="P16",
+            title="地网络存在性",
+            status=RuleStatus.UNKNOWN,
+            message="工程内没有原理图，无法检查地网络",
+        )
+    if issues:
+        return RuleResult(
+            rule_id="P16",
+            title="地网络存在性",
+            status=RuleStatus.FAIL,
+            message=f"{len(issues)} 块板没有地网络",
+            evidence=tuple(issues),
+        )
+    return RuleResult(
+        rule_id="P16",
+        title="地网络存在性",
+        status=RuleStatus.PASS,
+        message=f"{compared} 块板均已定义地网络",
+    )
+
+
 PROJECT_RULES = [
     rule_p01_bom_completeness,
     rule_p02_decoupling,
@@ -756,6 +801,7 @@ PROJECT_RULES = [
     rule_p13_i2s_bus,
     rule_p14_via_dfm,
     rule_p15_crystal_load_caps,
+    rule_p16_ground_net,
 ]
 
 
