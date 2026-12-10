@@ -814,6 +814,45 @@ def rule_p17_project_integrity(project: Eprj3Project) -> RuleResult:
     )
 
 
+def rule_p18_track_width(project: Eprj3Project) -> RuleResult:
+    issues: list[str] = []
+    checked = 0
+    for pcb in project.pcbs:
+        for track in pcb.tracks:
+            checked += 1
+            width_mm = track.width_mil / MIL_PER_MM
+            if width_mm < 0.15:
+                issues.append(
+                    f"{pcb.name}: {track.net or '-'} 线宽 {width_mm:.3f} mm < 0.15 mm"
+                )
+            elif track.net and POWER_PIN_PATTERN.match(track.net) and width_mm < 0.25:
+                issues.append(
+                    f"{pcb.name}: 电源网络 {track.net} 线宽 {width_mm:.3f} mm < 0.25 mm"
+                )
+
+    if not checked:
+        return RuleResult(
+            rule_id="P18",
+            title="走线宽度 DFM",
+            status=RuleStatus.PASS,
+            message="工程内没有走线，跳过检查",
+        )
+    if issues:
+        return RuleResult(
+            rule_id="P18",
+            title="走线宽度 DFM",
+            status=RuleStatus.FAIL,
+            message=f"发现 {len(issues)} 段走线宽度不足",
+            evidence=tuple(issues),
+        )
+    return RuleResult(
+        rule_id="P18",
+        title="走线宽度 DFM",
+        status=RuleStatus.PASS,
+        message=f"{checked} 段走线均满足 0.15 mm（电源 0.25 mm）下限",
+    )
+
+
 PROJECT_RULES = [
     rule_p01_bom_completeness,
     rule_p02_decoupling,
@@ -832,6 +871,7 @@ PROJECT_RULES = [
     rule_p15_crystal_load_caps,
     rule_p16_ground_net,
     rule_p17_project_integrity,
+    rule_p18_track_width,
 ]
 
 

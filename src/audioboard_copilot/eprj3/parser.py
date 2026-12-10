@@ -23,6 +23,7 @@ from .model import (
     PinInfo,
     SchematicComponent,
     SchematicPage,
+    TrackInfo,
     ViaInfo,
 )
 from .records import Record, read_records
@@ -411,6 +412,7 @@ def _parse_pcb(path: Path, pcb_name: str, board: str | None = None) -> Pcb:
 
     tracks_by_net: Counter[str] = Counter()
     track_count = 0
+    tracks: list[TrackInfo] = []
     for record in records:
         if record.type != "LINE" or not record.body:
             continue
@@ -418,6 +420,17 @@ def _parse_pcb(path: Path, pcb_name: str, board: str | None = None) -> Pcb:
         if record.body.get("layerId") in (1, 2) and net:
             track_count += 1
             tracks_by_net[str(net)] += 1
+            tracks.append(
+                TrackInfo(
+                    net=str(net),
+                    layer_id=int(record.body.get("layerId")),
+                    width_mil=float(record.body.get("width") or 0),
+                    start_x=float(record.body.get("startX") or 0),
+                    start_y=float(record.body.get("startY") or 0),
+                    end_x=float(record.body.get("endX") or 0),
+                    end_y=float(record.body.get("endY") or 0),
+                )
+            )
 
     via_count = sum(1 for record in records if record.type == "VIA")
     vias: list[ViaInfo] = []
@@ -480,6 +493,7 @@ def _parse_pcb(path: Path, pcb_name: str, board: str | None = None) -> Pcb:
         board=board,
         components=components,
         vias=vias,
+        tracks=tracks,
         pad_nets=dict(pad_nets),
         tracks_by_net=dict(sorted(tracks_by_net.items())),
         track_count=track_count,

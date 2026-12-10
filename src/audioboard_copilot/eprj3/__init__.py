@@ -8,6 +8,7 @@ from .model import (
     PinInfo,
     SchematicComponent,
     SchematicPage,
+    TrackInfo,
     ViaInfo,
 )
 from .parser import Eprj3Error, MIL_PER_MM, load_eprj3
@@ -25,6 +26,7 @@ __all__ = [
     "ProjectDiff",
     "SchematicComponent",
     "SchematicPage",
+    "TrackInfo",
     "ViaInfo",
     "diff_projects",
     "load_eprj3",

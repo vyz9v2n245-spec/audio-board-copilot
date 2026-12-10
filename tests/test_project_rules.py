@@ -15,7 +15,7 @@ def _results(project):
 
 def test_project_rules_pass() -> None:
     results = run_project_rules(load_eprj3(FIXTURE))
-    assert len(results) == 17
+    assert len(results) == 18
     assert all(result.status is not RuleStatus.FAIL for result in results)
 
 
@@ -124,6 +124,7 @@ def test_multi_board_groups_are_compared() -> None:
         "P15",
         "P16",
         "P17",
+        "P18",
     ):
         assert results[rule_id].status is RuleStatus.PASS
 
@@ -258,3 +259,9 @@ def test_project_warning_fails_p17() -> None:
     project = copy.deepcopy(load_eprj3(FIXTURE))
     project.warnings.append("原理图页文件不存在")
     assert _results(project)["P17"].status is RuleStatus.FAIL
+
+
+def test_track_too_narrow_fails_p18() -> None:
+    project = copy.deepcopy(load_eprj3(FIXTURE))
+    project.pcbs[0].tracks[0].width_mil = 3.0
+    assert _results(project)["P18"].status is RuleStatus.FAIL
