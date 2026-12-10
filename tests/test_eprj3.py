@@ -54,6 +54,7 @@ def test_netlist() -> None:
 def test_pcb_summary() -> None:
     pcb = load_eprj3(FIXTURE).pcbs[0]
     assert len(pcb.components) == 17
+    assert len(pcb.vias) == 15
     assert pcb.track_count == 172
     assert pcb.via_count == 15
     assert pcb.net_count == 11

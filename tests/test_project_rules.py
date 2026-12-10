@@ -15,7 +15,7 @@ def _results(project):
 
 def test_project_rules_pass() -> None:
     results = run_project_rules(load_eprj3(FIXTURE))
-    assert len(results) == 13
+    assert len(results) == 14
     assert all(result.status is not RuleStatus.FAIL for result in results)
 
 
@@ -112,7 +112,7 @@ def test_multi_board_groups_are_compared() -> None:
     project.pcbs.append(pcb)
 
     results = _results(project)
-    for rule_id in ("P04", "P05", "P08", "P10", "P11", "P12", "P13"):
+    for rule_id in ("P04", "P05", "P08", "P10", "P11", "P12", "P13", "P14"):
         assert results[rule_id].status is RuleStatus.PASS
 
 
@@ -165,3 +165,9 @@ def test_i2s_bus_missing_data_fails_p13() -> None:
     nets["I2S_BCLK"] = ["U1.3 OUT"]
     nets["I2S_LRCLK"] = ["U1.2 TRIG"]
     assert _results(project)["P13"].status is RuleStatus.FAIL
+
+
+def test_via_too_small_fails_p14() -> None:
+    project = copy.deepcopy(load_eprj3(FIXTURE))
+    project.pcbs[0].vias[0].hole_mil = 6.0
+    assert _results(project)["P14"].status is RuleStatus.FAIL

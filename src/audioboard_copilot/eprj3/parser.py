@@ -23,6 +23,7 @@ from .model import (
     PinInfo,
     SchematicComponent,
     SchematicPage,
+    ViaInfo,
 )
 from .records import Record, read_records
 
@@ -419,6 +420,19 @@ def _parse_pcb(path: Path, pcb_name: str, board: str | None = None) -> Pcb:
             tracks_by_net[str(net)] += 1
 
     via_count = sum(1 for record in records if record.type == "VIA")
+    vias: list[ViaInfo] = []
+    for record in records:
+        if record.type != "VIA" or not record.body:
+            continue
+        vias.append(
+            ViaInfo(
+                x=float(record.body.get("centerX") or 0),
+                y=float(record.body.get("centerY") or 0),
+                hole_mil=float(record.body.get("holeDiameter") or 0),
+                diameter_mil=float(record.body.get("viaDiameter") or 0),
+                net=str(record.body.get("netName") or "") or None,
+            )
+        )
     all_nets = {
         net
         for pads in pad_nets.values()
@@ -465,6 +479,7 @@ def _parse_pcb(path: Path, pcb_name: str, board: str | None = None) -> Pcb:
         file=path,
         board=board,
         components=components,
+        vias=vias,
         pad_nets=dict(pad_nets),
         tracks_by_net=dict(sorted(tracks_by_net.items())),
         track_count=track_count,

@@ -54,11 +54,21 @@ class PcbComponent:
 
 
 @dataclass
+class ViaInfo:
+    x: float
+    y: float
+    hole_mil: float
+    diameter_mil: float
+    net: str | None = None
+
+
+@dataclass
 class Pcb:
     name: str
     file: Path
     board: str | None = None
     components: list[PcbComponent] = field(default_factory=list)
+    vias: list[ViaInfo] = field(default_factory=list)
     pad_nets: dict[str, dict[str, str]] = field(default_factory=dict)
     tracks_by_net: dict[str, int] = field(default_factory=dict)
     track_count: int = 0

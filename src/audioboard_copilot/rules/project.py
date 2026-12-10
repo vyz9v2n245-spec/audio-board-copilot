@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 from collections import Counter
 
-from ..eprj3 import Eprj3Project
+from ..eprj3 import MIL_PER_MM, Eprj3Project
 from .base import RuleResult, RuleStatus
 
 GROUND_NETS = {"GND", "AGND", "DGND", "VSS", "0V", "GROUND"}
@@ -642,6 +642,45 @@ def rule_p13_i2s_bus(project: Eprj3Project) -> RuleResult:
     )
 
 
+def rule_p14_via_dfm(project: Eprj3Project) -> RuleResult:
+    issues: list[str] = []
+    checked = 0
+    for pcb in project.pcbs:
+        for via in pcb.vias:
+            checked += 1
+            hole_mm = via.hole_mil / MIL_PER_MM
+            diameter_mm = via.diameter_mil / MIL_PER_MM
+            ring_mm = (via.diameter_mil - via.hole_mil) / 2 / MIL_PER_MM
+            if hole_mm < 0.3:
+                issues.append(f"{pcb.name}: 过孔钻孔 {hole_mm:.3f} mm < 0.3 mm")
+            if diameter_mm < 0.6:
+                issues.append(f"{pcb.name}: 过孔外径 {diameter_mm:.3f} mm < 0.6 mm")
+            if ring_mm < 0.13:
+                issues.append(f"{pcb.name}: 过孔环宽 {ring_mm:.3f} mm < 0.13 mm")
+
+    if not checked:
+        return RuleResult(
+            rule_id="P14",
+            title="过孔 DFM",
+            status=RuleStatus.PASS,
+            message="工程内没有过孔，跳过检查",
+        )
+    if issues:
+        return RuleResult(
+            rule_id="P14",
+            title="过孔 DFM",
+            status=RuleStatus.FAIL,
+            message=f"发现 {len(issues)} 处过孔尺寸不符合工艺",
+            evidence=tuple(issues),
+        )
+    return RuleResult(
+        rule_id="P14",
+        title="过孔 DFM",
+        status=RuleStatus.PASS,
+        message=f"{checked} 个过孔的钻孔、外径、环宽均符合 0.3/0.6/0.13 mm 下限",
+    )
+
+
 PROJECT_RULES = [
     rule_p01_bom_completeness,
     rule_p02_decoupling,
@@ -656,6 +695,7 @@ PROJECT_RULES = [
     rule_p11_usb_differential,
     rule_p12_connector_ground,
     rule_p13_i2s_bus,
+    rule_p14_via_dfm,
 ]
 
 
