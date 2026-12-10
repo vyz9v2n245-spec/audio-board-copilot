@@ -15,7 +15,7 @@ def _results(project):
 
 def test_project_rules_pass() -> None:
     results = run_project_rules(load_eprj3(FIXTURE))
-    assert len(results) == 16
+    assert len(results) == 17
     assert all(result.status is not RuleStatus.FAIL for result in results)
 
 
@@ -123,6 +123,7 @@ def test_multi_board_groups_are_compared() -> None:
         "P14",
         "P15",
         "P16",
+        "P17",
     ):
         assert results[rule_id].status is RuleStatus.PASS
 
@@ -251,3 +252,9 @@ def test_missing_ground_net_fails_p16() -> None:
     nets = project.pages[0].nets
     nets["RETURN"] = nets.pop("GND")
     assert _results(project)["P16"].status is RuleStatus.FAIL
+
+
+def test_project_warning_fails_p17() -> None:
+    project = copy.deepcopy(load_eprj3(FIXTURE))
+    project.warnings.append("原理图页文件不存在")
+    assert _results(project)["P17"].status is RuleStatus.FAIL

@@ -785,6 +785,35 @@ def rule_p16_ground_net(project: Eprj3Project) -> RuleResult:
     )
 
 
+def rule_p17_project_integrity(project: Eprj3Project) -> RuleResult:
+    issues: list[str] = []
+    if not project.boards:
+        issues.append("工程索引没有板子")
+    if not project.pages:
+        issues.append("工程没有可用原理图页")
+    if not project.pcbs:
+        issues.append("工程没有可用 PCB")
+    issues.extend(project.warnings)
+
+    if issues:
+        return RuleResult(
+            rule_id="P17",
+            title="工程结构完整性",
+            status=RuleStatus.FAIL,
+            message=f"发现 {len(issues)} 处工程结构问题",
+            evidence=tuple(issues),
+        )
+    return RuleResult(
+        rule_id="P17",
+        title="工程结构完整性",
+        status=RuleStatus.PASS,
+        message=(
+            f"索引、{len(project.pages)} 个原理图页、"
+            f"{len(project.pcbs)} 个 PCB 均可用"
+        ),
+    )
+
+
 PROJECT_RULES = [
     rule_p01_bom_completeness,
     rule_p02_decoupling,
@@ -802,6 +831,7 @@ PROJECT_RULES = [
     rule_p14_via_dfm,
     rule_p15_crystal_load_caps,
     rule_p16_ground_net,
+    rule_p17_project_integrity,
 ]
 
 
