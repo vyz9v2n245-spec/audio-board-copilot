@@ -102,13 +102,17 @@ def rule_p02_decoupling(project: Eprj3Project) -> RuleResult:
     issues: list[str] = []
     checked = 0
 
-    for page in project.pages:
+    for board, (pages, _pcbs) in sorted(_board_groups(project).items()):
+        label = board or "未命名板"
+        components = [
+            component for page in pages for component in page.components
+        ]
         capacitors = [
             component
-            for component in page.components
+            for component in components
             if _is_capacitor(component.ref) and len(component.pins) >= 2
         ]
-        for component in page.components:
+        for component in components:
             if not _is_ic(component.ref):
                 continue
             for pin in component.pins:
@@ -125,8 +129,8 @@ def rule_p02_decoupling(project: Eprj3Project) -> RuleResult:
                         break
                 if not has_decoupling:
                     issues.append(
-                        f"{component.ref}.{pin.number} {pin.name}（{pin.net}）"
-                        f" 没有去耦电容到 GND"
+                        f"{label}: {component.ref}.{pin.number} {pin.name}"
+                        f"（{pin.net}）没有去耦电容到 GND"
                     )
 
     if not checked:

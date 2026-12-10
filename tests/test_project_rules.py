@@ -26,6 +26,18 @@ def test_missing_decoupling_fails_p02() -> None:
     assert _results(project)["P02"].status is RuleStatus.FAIL
 
 
+def test_decoupling_is_per_board() -> None:
+    project = copy.deepcopy(load_eprj3(FIXTURE))
+    page = copy.deepcopy(project.pages[0])
+    page.board = "Board2"
+    page.name = "P1_2"
+    page.components = [
+        component for component in page.components if component.ref != "C1"
+    ]
+    project.pages.append(page)
+    assert _results(project)["P02"].status is RuleStatus.FAIL
+
+
 def test_pcb_reference_mismatch_fails_p04() -> None:
     project = copy.deepcopy(load_eprj3(FIXTURE))
     pcb = project.pcbs[0]
