@@ -65,6 +65,10 @@ python -m audioboard_copilot selfcheck --fixtures fixtures
 
 自检会跑 3 个正常 spec、1 个故意失败 spec、spec diff、555 工程解析、13 条工程规则、BOM 和工程差异；全部通过时退出码 0。
 
+## 持续集成
+
+仓库带 GitHub Actions：[ci.yml](.github/workflows/ci.yml)，在 Python 3.11 / 3.12 / 3.13 上安装包、跑 `pytest` 和 `selfcheck`。推送到 GitHub 后自动生效。
+
 ## 三个命令
 
 | 命令 | 作用 | 失败行为 |
@@ -247,7 +251,7 @@ abcopilot project-diff 旧工程目录 新工程目录 --json
 | P12 | 连接器地引脚 | 连接器的 GND/EH/SHIELD 引脚必须接到地网络 |
 | P13 | I2S 总线完整性 | 拆分后的 I2S 网络必须同时有时钟和数据 |
 
-P02 只核对“同一网络内是否有电容到 GND”，不分析磁珠/电感分隔后的去耦拓扑；P13 在工程只有一个 I2S 总线占位网络时跳过。
+P02 只核对“同一网络内是否有电容到 GND”，不分析磁珠/电感分隔后的去耦拓扑；P13 在工程只有一个 I2S 总线占位网络时跳过；`drc` 目前只检查工程的第一块板。
 
 ## spec 写法
 
