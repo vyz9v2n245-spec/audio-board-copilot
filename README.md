@@ -1,5 +1,7 @@
 # AudioBoard Copilot
 
+[![ci](https://github.com/vyz9v2n245-spec/audio-board-copilot/actions/workflows/ci.yml/badge.svg)](https://github.com/vyz9v2n245-spec/audio-board-copilot/actions/workflows/ci.yml)
+
 音频测量 / 声卡板设计助手。输入一份板级需求 `spec`（YAML），输出板级摘要、规则检查报告和改版差异。
 
 嘉立创 EDA「AI 驱动硬件开发工具生态热身赛」工具生态赛道参赛项目。
