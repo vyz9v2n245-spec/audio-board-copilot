@@ -207,7 +207,7 @@ abcopilot check-project fixtures/eprj3/555呼吸灯板
 abcopilot check-project fixtures/eprj3/555呼吸灯板 --json
 ```
 
-预期：9 条工程级规则全部 PASS，退出码 0；有 FAIL 时退出码 1。
+预期：31 条工程级规则全部 PASS（A01–A07 因非音频工程跳过，报告中按 PASS 计），退出码 0；有 FAIL 时退出码 1。
 
 ### 用工具跑真实 DRC
 
@@ -307,7 +307,7 @@ A 系列规则只在能识别到音频器件（PCM/ES/WM/AK/CS/MS/OPA/NE5532 等
 
 验证状态（2026-12-10）：
 
-- 555 练习板：A01–A07 全部跳过（非音频工程），原 24 条规则无回归
+- 555 练习板：A01–A07 因非音频工程跳过（报告中按 PASS 计），原 24 条规则无回归
 - 合成音频用例：A01–A07 均有 FAIL/PASS 单元测试（去耦过远/过近、AVDD 与 DVDD 共用/分离、VREF 无电容、接地错网、I2S 未布线/已布线、数字走线穿越模拟区、覆铜网络无效/地焊盘未覆盖/地覆铜重叠）
 - 真实音频板：本地开源工程（F407/H743 固件、PEQFit）不含 `.eprj3`；OSHWHub 音频工程的公开附件目前只有 3D 文件。拿到真实 `.eprj3` 后可直接跑 `check-project` 验证
 

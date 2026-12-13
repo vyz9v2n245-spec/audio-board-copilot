@@ -90,7 +90,7 @@ python -m audioboard_copilot check-project $demo
 python -m audioboard_copilot check-project fixtures/eprj3/555呼吸灯板
 ```
 
-预期：`PASS 30`，退出码 0。
+预期：`PASS 31`，退出码 0。
 
 ## MCP 演示
 
