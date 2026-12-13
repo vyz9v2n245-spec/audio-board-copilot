@@ -1,4 +1,4 @@
-"""演示脚本：一条命令跑完“PASS → 注入缺陷 → FAIL → 修复 → PASS”。
+"""演示脚本：一条命令跑完“PASS → 注入缺陷 → FAIL → 修复 → PASS → 改版影响”。
 
 用途：录 3–5 分钟演示视频时不用手工敲命令，避免现场手抖；
 也方便评委/队友在本机复现同一段结果。
@@ -25,8 +25,9 @@ ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "fixtures" / "eprj3" / "555呼吸灯板"
 WORK = ROOT / "artifacts" / "demo"
 PROJECT = WORK / "555_demo"
+MODIFIED = WORK / "555_modified"
 PYTHON = sys.executable
-TOTAL_STEPS = 5
+TOTAL_STEPS = 6
 
 
 def _env() -> dict[str, str]:
@@ -48,7 +49,12 @@ def banner(step: int, title: str, note: str = "") -> None:
     print(line)
 
 
-def run(args: list[str], expect: int = 0, pause: bool = False) -> bool:
+def run(
+    args: list[str],
+    expect: int = 0,
+    pause: bool = False,
+    contains: str | None = None,
+) -> bool:
     printable = " ".join(
         f'"{part}"' if " " in str(part) else str(part) for part in args
     )
@@ -69,6 +75,10 @@ def run(args: list[str], expect: int = 0, pause: bool = False) -> bool:
         f"\n-> 退出码 {result.returncode}（预期 {expect}）"
         f"{'  [符合预期]' if ok else '  [不符合预期]'}"
     )
+    if contains is not None:
+        found = contains in output
+        ok = ok and found
+        print(f"-> 输出包含「{contains}」：{'是' if found else '否'}  [{'符合预期' if found else '不符合预期'}]")
     if pause:
         input("\n按回车继续...")
     return ok
@@ -153,6 +163,27 @@ def main() -> int:
     shutil.copytree(FIXTURE, PROJECT)
     ok &= run(cli + ["check-project", str(PROJECT)], pause=args.pause)
 
+    banner(
+        6,
+        "改版影响对比",
+        "两份工程对比：直接告诉你这次改版新增了哪条 FAIL",
+    )
+    if MODIFIED.exists():
+        shutil.rmtree(MODIFIED)
+    shutil.copytree(FIXTURE, MODIFIED)
+    narrow_track(MODIFIED)
+    ok &= run(
+        cli
+        + [
+            "project-diff",
+            str(PROJECT),
+            str(MODIFIED),
+            "--rules",
+        ],
+        contains="新增 FAIL",
+        pause=args.pause,
+    )
+
     report = WORK / "demo_report.html"
     run(
         cli
@@ -169,6 +200,7 @@ def main() -> int:
 
     if not args.keep:
         shutil.rmtree(PROJECT, ignore_errors=True)
+        shutil.rmtree(MODIFIED, ignore_errors=True)
 
     print("\n" + "=" * 64)
     print(" 演示结束：" + ("全部符合预期" if ok else "有步骤不符合预期，检查上面输出"))
