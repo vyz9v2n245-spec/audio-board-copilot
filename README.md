@@ -25,6 +25,9 @@
 - EDA CLI 封装与 DRC 集成：真实打开工程、跑 DRC、自动关闭会话
 - 修复建议（fix plan）：每条 FAIL 输出可执行建议和证据，不自动改工程
 - 自包含 HTML 报告：`check-project --format html`，带板框/焊盘/走线/覆铜板图，适合演示和评审；示例见 [docs/report_sample.html](docs/report_sample.html)
+  <br>
+  <img src="docs/report_screenshot.png" width="720" alt="HTML 报告截图">
+  <img src="docs/board_map_screenshot.png" width="520" alt="板图截图">
 - SARIF 输出：`check-project --format sarif`，可接 GitHub Code Scanning / CI
 - Agent 接入：最小 MCP stdio 服务（`mcp` 命令）+ Agent Skill 说明
 - 官方 555 呼吸灯练习：EDA CLI 建工程 → 原理图 → PCB → DRC 0 违规 → BOM/Gerber 导出

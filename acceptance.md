@@ -71,7 +71,10 @@
 - [x] 有源晶振豁免：带电源脚的晶振不再要求负载电容
 - [x] 修复建议：每条 FAIL 输出可执行建议与证据，不自动改工程
 - [x] HTML 报告：`check-project --format html` 自包含报告，含板框/焊盘/走线/覆铜板图（示例 `docs/report_sample.html`）
+- [x] README 截图：HTML 报告与板图（`docs/report_screenshot.png`、`docs/board_map_screenshot.png`）
 - [x] 规则筛选：`check-project --rules` / `--skip`，便于 CI 只跑关键规则
+- [x] 发布前复核脚本：`scripts/verify_release.py`（测试/自检/报告/规则影响/Git 状态）
+- [x] GitHub 推送脚本：`scripts/push_github.ps1`（检查工作区、配置 origin、推送 main）
 - [x] SARIF 输出：`check-project --format sarif`，可接 GitHub Code Scanning / CI
 - [x] Agent 接入：最小 MCP stdio 服务（`mcp` 命令）+ Agent Skill 说明
 - [x] 演示脚本：`docs/demo.md`（分镜、命令、FAIL/PASS 复现）

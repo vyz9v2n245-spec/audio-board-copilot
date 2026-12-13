@@ -15,4 +15,5 @@ venv/
 # --- 运行产物 ---
 out/
 reports/
+artifacts/
 demo/*.mp4
