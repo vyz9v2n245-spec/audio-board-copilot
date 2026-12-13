@@ -6,7 +6,7 @@
 
 > 赛事话题：#嘉立创EDA AI生态热身赛
 
-## 当前状态（v0.1，2026-12-10）
+## 当前状态（v0.1，2026-12-13）
 
 阶段 2：真工程解析与深 DFM 规则已完成。
 
@@ -16,7 +16,7 @@
 - 8 条 spec 级规则，输出 PASS / FAIL / UNKNOWN 与可追溯依据
 - `inspect` / `check` / `diff` 三个命令
 - 3 个场景案例 + 1 个故意失败案例
-- 109 个测试（+1 个需本机 EDA 的集成测试）
+- 110 个测试（+1 个需本机 EDA 的集成测试）
 - `.eprj3` 解析器：工程索引、器件/BOM、引脚网络、PCB 概况、放置后焊盘与丝印几何
 - 多板/多页：按板分组核对原理图与 PCB
 - 工程级规则 31 条：BOM、去耦、单引脚网络、原理图/PCB 一致性、板框、电源短路、焊盘数、电源脚悬空、布线完整性、USB 差分、连接器地、I2S 总线、过孔 DFM、晶振负载电容、地网络、工程结构、走线宽度、焊盘尺寸、距板边、丝印压焊盘、差分等长、过孔到焊盘、模拟/数字地隔离，以及 A01–A07 音频板专项规则
@@ -31,10 +31,11 @@
 - SARIF 输出：`check-project --format sarif`，可接 GitHub Code Scanning / CI
 - Agent 接入：最小 MCP stdio 服务（`mcp` 命令）+ Agent Skill 说明
 - 官方 555 呼吸灯练习：EDA CLI 建工程 → 原理图 → PCB → DRC 0 违规 → BOM/Gerber 导出
+- 演示与复核脚本：`scripts/demo_sequence.py`（PASS → 注入缺陷 → FAIL → 修复 → PASS）、`scripts/verify_release.py`（测试/自检/报告/Git 状态）
+- GitHub 公开仓库与 Actions CI：Python 3.11/3.12/3.13 全部通过（https://github.com/vyz9v2n245-spec/audio-board-copilot）
 
 剩余：
 
-- 推送到 GitHub 公开仓库（本机 TLS 待处理）
 - 3–5 分钟演示视频（脚本见 [docs/demo.md](docs/demo.md)）
 - 真实音频板 `.eprj3` 验证（本地开源工程没有 EDA 工程文件）
 
@@ -378,7 +379,7 @@ audio-board-copilot/
 ├─ docs/demo.md           # 演示脚本与真实音频板验证指引
 ├─ docs/report_sample.html # 555 工程 HTML 检查报告示例
 ├─ skills/audioboard-copilot/SKILL.md  # Agent Skill 说明
-└─ tests/                 # 109 个测试 + 1 个集成测试
+└─ tests/                 # 110 个测试 + 1 个集成测试
 ```
 
 ## 可复现设计
@@ -394,9 +395,9 @@ audio-board-copilot/
 | 阶段 | 内容 | 状态 |
 |---|---|---|
 | 0. 骨架 | spec v0.1、8 条 spec 级规则、3 个案例、CLI、官方 555 练习 | 已完成 |
-| 1. EDA 接入 | `.eprj3` 解析、9 条工程规则、CLI 封装与 DRC 集成 | 已完成 |
-| 2. 规则扩展 | 模拟/数字分区、地、时钟、过孔、DFM 等 12 条目标规则；工程差异已完成 | 已完成 |
-| 3. 交付 | 完整 README/验收表、演示视频、提交材料 | 未开始 |
+| 1. EDA 接入 | `.eprj3` 解析、初始 9 条工程规则、CLI 封装与 DRC 集成 | 已完成 |
+| 2. 规则扩展 | 模拟/数字分区、地、时钟、过孔、DFM 等规则扩展；工程规则最终 31 条 | 已完成 |
+| 3. 交付 | 完整 README/验收表、GitHub 仓库/CI、演示视频、提交材料 | 进行中（仓库/CI 已完成，视频待录） |
 
 `.eprj3` 是嘉立创 EDA 专业版的文件夹工程格式（JSON + 纯文本）。CLI 内置于客户端，通过 `lceda-pro` 命令打开工程、执行 JavaScript、调用扩展 API、导出网表/BOM、跑 DRC。
 

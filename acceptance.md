@@ -4,7 +4,7 @@
 
 | # | 验收项 | 赛事要求 | 状态 | 证据 |
 |---|---|---|---|---|
-| 1 | 新立项公开仓库 | 赛事期间新建 GitHub 公开仓库，保留真实连续 commit | 进行中 | 本地仓库已初始化并完成首次提交；待推送到 GitHub |
+| 1 | 新立项公开仓库 | 赛事期间新建 GitHub 公开仓库，保留真实连续 commit | 已完成 | https://github.com/vyz9v2n245-spec/audio-board-copilot；核对时 main `6a4e04b`；CI 成功 |
 | 2 | 中文 README | 安装步骤、运行命令、预期结果 | 已完成 | `README.md` |
 | 3 | 至少 3 个可运行测试案例 | 输入、命令、预期结果、实际结果 | 已完成 | spec 级 3 个案例（含 1 个故意失败）+ 555 `.eprj3` 工程案例；`fixtures/specs/`、`fixtures/eprj3/`、`tests/` |
 | 4 | 真实接入嘉立创 EDA | 解析 `.eprj3`、调用 CLI、跑 DRC，不能 mock | 已完成 | 解析 + 31 条工程规则 + `lceda-pro` DRC 集成；555 工程 DRC PASS |
@@ -20,8 +20,8 @@
 - [x] 8 条 spec 级规则，PASS/FAIL/UNKNOWN + 依据
 - [x] `inspect`、`check`、`diff` 三个命令
 - [x] 3 个场景案例 + 1 个故意失败案例
-- [x] 自动化测试通过（109 个默认运行 + 1 个 EDA 集成测试）
-- [ ] 推送到 GitHub 公开仓库
+- [x] 自动化测试通过（110 个默认运行 + 1 个 EDA 集成测试）
+- [x] 推送到 GitHub 公开仓库
 - [x] 安装嘉立创 EDA 专业版 4.1.126（满足 4.1.70+）
 - [x] 跑通官方练习：锂电池 + Type-C 充电的 555 呼吸灯板
   - [x] 原理图 17 个器件，网表逐脚核对
@@ -74,6 +74,7 @@
 - [x] README 截图：HTML 报告与板图（`docs/report_screenshot.png`、`docs/board_map_screenshot.png`）
 - [x] 规则筛选：`check-project --rules` / `--skip`，便于 CI 只跑关键规则
 - [x] 发布前复核脚本：`scripts/verify_release.py`（测试/自检/报告/规则影响/Git 状态）
+- [x] 一键演示脚本：`scripts/demo_sequence.py`（PASS → 注入缺陷 → FAIL → 修复 → PASS）
 - [x] GitHub 推送脚本：`scripts/push_github.ps1`（检查工作区、配置 origin、推送 main）
 - [x] SARIF 输出：`check-project --format sarif`，可接 GitHub Code Scanning / CI
 - [x] Agent 接入：最小 MCP stdio 服务（`mcp` 命令）+ Agent Skill 说明
@@ -81,10 +82,11 @@
 
 ## 阶段 3 验收（进行中）
 
-- [x] GitHub Actions CI：Python 3.11/3.12/3.13 + pytest + selfcheck
+- [x] GitHub Actions CI：Python 3.11/3.12/3.13 + pytest + selfcheck；已跑绿（run 49113604545）
+- [x] 提交核对表：`submission_checklist.md`
 - [x] README 与验收表终稿（规则表、Agent 接入、演示脚本）
 - [x] 3–5 分钟演示脚本、口播稿与分镜（`docs/demo.md`）
 - [ ] 真实音频板 `.eprj3` 验证（待提供工程文件）
 - [ ] 实际录制演示视频
-- [ ] 推送到 GitHub 公开仓库
+- [x] 推送到 GitHub 公开仓库
 - [ ] 赛事提交材料完整

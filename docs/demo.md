@@ -32,6 +32,17 @@
 
 ## 演示命令
 
+### 一条命令跑完整个演示（推荐录屏用）
+
+```powershell
+python scripts/demo_sequence.py --pause
+```
+
+脚本会自动完成：工程概览 → 全 PASS → 注入 3 mil 缺陷 → P18 FAIL → 恢复 → PASS → 生成 HTML 报告。
+`--pause` 每步按回车再继续，方便边录边讲；不加则一次跑完。
+
+### 手工逐条执行
+
 ```powershell
 $env:PYTHONPATH = "src"
 
