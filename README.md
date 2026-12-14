@@ -18,7 +18,7 @@
 - 8 条 spec 级规则，输出 PASS / FAIL / UNKNOWN 与可追溯依据
 - `inspect` / `check` / `diff` 三个命令
 - 3 个场景案例 + 1 个故意失败案例
-- 114 个测试（+1 个需本机 EDA 的集成测试）
+- 116 个测试（+1 个需本机 EDA 的集成测试）
 - `.eprj3` 解析器：工程索引、器件/BOM、引脚网络、PCB 概况、放置后焊盘与丝印几何
 - 多板/多页：按板分组核对原理图与 PCB
 - 工程级规则 31 条：BOM、去耦、单引脚网络、原理图/PCB 一致性、板框、电源短路、焊盘数、电源脚悬空、布线完整性、USB 差分、连接器地、I2S 总线、过孔 DFM、晶振负载电容、地网络、工程结构、走线宽度、焊盘尺寸、距板边、丝印压焊盘、差分等长、过孔到焊盘、模拟/数字地隔离，以及 A01–A07 音频板专项规则
@@ -35,6 +35,7 @@
 - 官方 555 呼吸灯练习：EDA CLI 建工程 → 原理图 → PCB → DRC 0 违规 → BOM/Gerber 导出
 - 演示与复核脚本：`scripts/demo_sequence.py`（PASS → 注入缺陷 → FAIL → 修复 → PASS）、`scripts/verify_release.py`（测试/自检/报告/Git 状态）
 - 网页版演示：`python scripts/build_demo_page.py` 生成自包含幻灯片 [docs/demo_page.html](docs/demo_page.html)，8 页，数据来自当场运行结果，双击即开、不联网
+- 模型兼容性实测：`scripts/model_compat.py` 用同一任务实测 2 家厂商通过，记录见 [model_compat/README.md](model_compat/README.md)
 - GitHub 公开仓库与 Actions CI：Python 3.11/3.12/3.13 全部通过（https://github.com/vyz9v2n245-spec/audio-board-copilot）
 
 剩余：
@@ -115,6 +116,20 @@ MCP 配置示例：
 ```
 
 MCP 工具：`check_project`、`project_summary`、`bom`、`drc_check`。Agent Skill 说明见 [skills/audioboard-copilot/SKILL.md](skills/audioboard-copilot/SKILL.md)。
+
+### 模型兼容性验证
+
+用同一作品版本、同一任务（`model_compat/task.md`）、同一组 fixture 实测不同模型厂商能否通过 MCP 工具
+完成同一件检查工作，判分自动进行：
+
+| 厂商 | 模型名称 / 版本 | 结果 |
+|---|---|---|
+| DeepSeek 官方 API | `DeepSeek-V4-Pro` / `deepseek-v4-pro` | PASS |
+| Agnes API Hub | `Agnes-3.0-Pro` / `agnes-3.0-pro` | PASS |
+
+复现：`python scripts/model_compat.py --provider deepseek`（或 `--provider agnes` / `--all`）。
+完整方法、测试样例、预期结果与逐家记录见 [model_compat/README.md](model_compat/README.md)。
+智谱 GLM 因账号余额不足未完成实测，不计入。
 
 ## 测试案例
 
@@ -382,7 +397,7 @@ audio-board-copilot/
 ├─ docs/demo.md           # 演示脚本与真实音频板验证指引
 ├─ docs/report_sample.html # 555 工程 HTML 检查报告示例
 ├─ skills/audioboard-copilot/SKILL.md  # Agent Skill 说明
-└─ tests/                 # 114 个测试 + 1 个集成测试
+└─ tests/                 # 116 个测试 + 1 个集成测试
 ```
 
 ## 可复现设计

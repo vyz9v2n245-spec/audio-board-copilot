@@ -1,0 +1,8 @@
+{
+  "good_status": "PASS",
+  "good_pass_count": 31,
+  "broken_status": "FAIL",
+  "broken_fail_rules": ["P18"],
+  "broken_measured_mm": 0.076,
+  "broken_limit_mm": 0.15
+}

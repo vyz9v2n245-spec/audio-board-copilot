@@ -14,10 +14,12 @@
 | [x] | README 有话题标签 | 已完成 | `README.md` 顶部 `#嘉立创EDA AI生态热身赛` |
 | [x] | ≥3 个可运行案例 | 已完成 | 3 个 spec 案例（含 1 个故意失败）+ 555 `.eprj3` 工程案例 |
 | [x] | 真实 EDA 接入记录（DRC 0 违规） | 已完成（555 练习板） | `lceda-pro` 打开工程、跑 DRC、自动关闭；555 DRC 0 违规 |
-| [ ] | 3–5 分钟视频链接 | 未完成 | 按 `docs/demo.md` 录制；需要用户出镜/录屏/上传 |
+| [ ] | 3–5 分钟视频链接 | 已录制 1 分 42 秒，待上传 | 文件 `D:\Desktop\QQ20261214-193006.mp4`；官方未写最短时长，不要求露脸/专业剪辑 |
 | [ ] | 视频标题/简介带 `#嘉立创EDA AI生态热身赛` | 未完成 | 上传时填写 |
 | [ ] | 选择工具生态赛道 | 未完成 | 只能报一个赛道；需要用户本人账号确认 |
 | [ ] | 截止 2027-02-12 前提交 | 未完成 | 提交后保存截图 |
+| [x] | 模型兼容性加分（可选） | 已完成 2 家实测通过 | `model_compat/README.md`：DeepSeek-V4-Pro、Agnes-3.0-Pro；同一任务/同一样例自动判分；GLM 余额不足未计入 |
+| [x] | 立项目标完成情况文案 | 已完成 | `submission_summary.md`，可直接复制到提交表单 |
 
 ## 仓库与 CI
 
@@ -35,7 +37,7 @@
 
 | 完成 | 项目 | 当前状态 | 证据 |
 |---|---|---|---|
-| [x] | 测试通过 | 已完成 | 114 passed, 1 skipped |
+| [x] | 测试通过 | 已完成 | 116 passed, 1 skipped |
 | [x] | 一键自检 | 已完成 | `python -m audioboard_copilot selfcheck --fixtures fixtures` 全部通过 |
 | [x] | 发布复核 | 已完成 | `python scripts/verify_release.py` 最后输出“全部通过” |
 | [x] | 报告产物 | 已完成 | `artifacts/report.html`、`report.sarif`、`report.json`、`rule_impact.md` |

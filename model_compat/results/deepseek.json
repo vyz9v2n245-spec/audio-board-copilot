@@ -1,0 +1,61 @@
+{
+  "provider": "deepseek",
+  "provider_label": "DeepSeek 官方 API",
+  "api_host": "api.deepseek.com",
+  "model_id": "deepseek-v4-pro",
+  "model_name": "DeepSeek-V4-Pro",
+  "date": "2026-12-14 19:47:47",
+  "tool_calls": [
+    {
+      "name": "check_project",
+      "arguments": {
+        "path": "fixtures/eprj3/555呼吸灯板"
+      },
+      "output_chars": 4840,
+      "output_head": "{\n  \"project\": \"555呼吸灯板\",\n  \"index\": \"fixtures\\\\eprj3\\\\555呼吸灯板\\\\555呼吸灯板.eprj3\",\n  \"summary\": {\n    \"PASS\": 31,\n    \"FAIL\": 0,\n    \"UNKNOWN\": 0\n  },\n  \"fix_plan\": [],\n  \"results\": [\n    {\n      \"rule_i"
+    },
+    {
+      "name": "check_project",
+      "arguments": {
+        "path": "artifacts/model_compat/555_broken"
+      },
+      "output_chars": 5085,
+      "output_head": "{\n  \"project\": \"555呼吸灯板\",\n  \"index\": \"artifacts\\\\model_compat\\\\555_broken\\\\555呼吸灯板.eprj3\",\n  \"summary\": {\n    \"PASS\": 30,\n    \"FAIL\": 1,\n    \"UNKNOWN\": 0\n  },\n  \"fix_plan\": [\n    {\n      \"rule_id\": \"P"
+    }
+  ],
+  "final_answer": "{\"good_status\":\"PASS\",\"good_pass_count\":31,\"broken_status\":\"FAIL\",\"broken_fail_rules\":[\"P18\"],\"broken_measured_mm\":0.076,\"broken_limit_mm\":0.15}",
+  "parsed": {
+    "good_status": "PASS",
+    "good_pass_count": 31,
+    "broken_status": "FAIL",
+    "broken_fail_rules": [
+      "P18"
+    ],
+    "broken_measured_mm": 0.076,
+    "broken_limit_mm": 0.15
+  },
+  "checks": {
+    "调用了 check_project": true,
+    "good_status PASS": true,
+    "good_pass_count 31": true,
+    "broken_status FAIL": true,
+    "broken_fail_rules 仅 P18": true,
+    "实测值 0.076 mm": true,
+    "阈值 0.15 mm": true
+  },
+  "passed": true,
+  "usage": {
+    "prompt_tokens": 4856,
+    "completion_tokens": 149,
+    "total_tokens": 5005,
+    "prompt_tokens_details": {
+      "cached_tokens": 1024
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 100
+    },
+    "prompt_cache_hit_tokens": 1024,
+    "prompt_cache_miss_tokens": 3832
+  },
+  "latency_s": 6.0
+}
