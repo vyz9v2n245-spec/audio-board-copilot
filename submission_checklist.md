@@ -35,7 +35,7 @@
 
 | 完成 | 项目 | 当前状态 | 证据 |
 |---|---|---|---|
-| [x] | 测试通过 | 已完成 | 112 passed, 1 skipped |
+| [x] | 测试通过 | 已完成 | 114 passed, 1 skipped |
 | [x] | 一键自检 | 已完成 | `python -m audioboard_copilot selfcheck --fixtures fixtures` 全部通过 |
 | [x] | 发布复核 | 已完成 | `python scripts/verify_release.py` 最后输出“全部通过” |
 | [x] | 报告产物 | 已完成 | `artifacts/report.html`、`report.sarif`、`report.json`、`rule_impact.md` |
