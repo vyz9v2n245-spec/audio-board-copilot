@@ -215,12 +215,15 @@ def render_project_diff(diff: ProjectDiff) -> str:
         lines += ["", "两个工程无差异。"]
         return "\n".join(lines)
 
-    lines += ["", "## 器件"]
-    for ref in diff.components_added:
-        lines.append(f"+ {ref}")
-    for ref in diff.components_removed:
-        lines.append(f"- {ref}")
-    lines += _render_changed_components(diff.components_changed)
+    if diff.components_added or diff.components_removed or diff.components_changed:
+        lines += ["", "## 器件"]
+        for ref in diff.components_added:
+            lines.append(f"+ {ref}")
+        for ref in diff.components_removed:
+            lines.append(f"- {ref}")
+        lines += _render_changed_components(diff.components_changed)
+    else:
+        lines += ["", "## 器件", "", "无变化"]
 
     if diff.nets_added or diff.nets_removed or diff.nets_changed:
         lines += ["", "## 网络"]
@@ -258,4 +261,12 @@ def render_project_diff(diff: ProjectDiff) -> str:
         f"- 板框：{_outline_text(diff.outline_mm[0])} -> "
         f"{_outline_text(diff.outline_mm[1])}",
     ]
+    if diff.track_width_changes:
+        lines += ["", "## 走线宽度"]
+        for change in diff.track_width_changes:
+            old = "、".join(f"{value:g}" for value in change.old_widths)
+            new = "、".join(f"{value:g}" for value in change.new_widths)
+            lines.append(
+                f"~ {change.net or '（无网络）'}：旧 {old} mil -> 新 {new} mil"
+            )
     return "\n".join(lines)

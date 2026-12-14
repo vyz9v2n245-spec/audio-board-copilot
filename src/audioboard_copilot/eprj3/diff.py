@@ -29,6 +29,13 @@ class NetChange:
 
 
 @dataclass
+class TrackWidthChange:
+    net: str
+    old_widths: list[float] = field(default_factory=list)
+    new_widths: list[float] = field(default_factory=list)
+
+
+@dataclass
 class ProjectDiff:
     old_name: str
     new_name: str
@@ -43,6 +50,7 @@ class ProjectDiff:
     pcb_components_changed: list[ComponentChange] = field(default_factory=list)
     track_count: tuple[int, int] = (0, 0)
     via_count: tuple[int, int] = (0, 0)
+    track_width_changes: list[TrackWidthChange] = field(default_factory=list)
     outline_mm: tuple[tuple[float, float] | None, tuple[float, float] | None] = (
         None,
         None,
@@ -62,6 +70,7 @@ class ProjectDiff:
             or self.pcb_components_changed
             or self.track_count[0] != self.track_count[1]
             or self.via_count[0] != self.via_count[1]
+            or self.track_width_changes
             or self.outline_mm[0] != self.outline_mm[1]
         )
 
@@ -155,6 +164,27 @@ def _compare_nets(
     return added, removed, changed
 
 
+def _collect_track_widths(project: Eprj3Project) -> dict[str, list[float]]:
+    widths: dict[str, set[float]] = {}
+    for pcb in project.pcbs:
+        for track in pcb.tracks:
+            net = track.net or ""
+            widths.setdefault(net, set()).add(round(track.width_mil, 3))
+    return {net: sorted(values) for net, values in widths.items()}
+
+
+def _compare_track_widths(
+    old: dict[str, list[float]], new: dict[str, list[float]]
+) -> list[TrackWidthChange]:
+    changes: list[TrackWidthChange] = []
+    for net in sorted(set(old) & set(new)):
+        if old[net] != new[net]:
+            changes.append(
+                TrackWidthChange(net=net, old_widths=old[net], new_widths=new[net])
+            )
+    return changes
+
+
 def diff_projects(old: Eprj3Project, new: Eprj3Project) -> ProjectDiff:
     old_components = _collect_components(old)
     new_components = _collect_components(new)
@@ -193,5 +223,8 @@ def diff_projects(old: Eprj3Project, new: Eprj3Project) -> ProjectDiff:
         pcb_components_changed=pcb_changed,
         track_count=(old_tracks, new_tracks),
         via_count=(old_vias, new_vias),
+        track_width_changes=_compare_track_widths(
+            _collect_track_widths(old), _collect_track_widths(new)
+        ),
         outline_mm=(old_outline, new_outline),
     )

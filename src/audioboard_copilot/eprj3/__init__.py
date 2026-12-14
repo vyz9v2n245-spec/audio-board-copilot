@@ -1,6 +1,13 @@
 """`.eprj3` 文件夹工程读取。"""
 
-from .diff import ComponentChange, FieldChange, NetChange, ProjectDiff, diff_projects
+from .diff import (
+    ComponentChange,
+    FieldChange,
+    NetChange,
+    ProjectDiff,
+    TrackWidthChange,
+    diff_projects,
+)
 from .model import (
     CopperPour,
     Eprj3Project,
@@ -23,6 +30,7 @@ __all__ = [
     "FieldChange",
     "MIL_PER_MM",
     "NetChange",
+    "TrackWidthChange",
     "Pcb",
     "PcbComponent",
     "PadInfo",
